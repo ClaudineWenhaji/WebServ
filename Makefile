@@ -4,8 +4,8 @@ CXX			= c++
 CXXFLAGS	= -Wall -Wextra -Werror -std=c++98 -g
 
 SRCS		= main.cpp \
-			  parse_config.cpp \
-			  print_config.cpp
+		  			ConfigParser/ConfigParser.cpp \
+		  			ConfigParser/print_config.cpp
 
 OBJS		= $(SRCS:.cpp=.o)
 INCLUDES	= -I.
@@ -16,8 +16,9 @@ $(NAME): $(OBJS)
 	$(CXX) $(CXXFLAGS) $(OBJS) -o $(NAME)
 	@printf "\033[32m[OK] WebServ successfully compiled !!!\033[0m\n"
 
-%.o: %.cpp webserv.hpp
-	$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+%.o: %.cpp 
+	@printf "\033[36m[COMPILING] $<\033[0m\n"
+	@$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
 
 clean:
 	rm -f $(OBJS)

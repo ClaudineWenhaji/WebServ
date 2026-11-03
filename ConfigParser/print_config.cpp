@@ -1,4 +1,4 @@
-#include "webserv.hpp" // Assure-toi d'inclure tes structures
+#include "../webserv.hpp"
 
 void printConfig(const Config& config)
 {

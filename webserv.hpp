@@ -17,6 +17,7 @@
 #include <fstream>
 #include <sstream>
 #include <cstdlib>
+#include <stdexcept>
 
 struct LocationConfig 
 {
@@ -46,7 +47,8 @@ struct Config
     std::vector<ServerConfig>   servers;
 };
 
-Config ParseConfig(const std::string& filepath);
+//Config ParseConfig(const std::string& filepath);
+
 void printConfig(const Config& config);
 
 #endif
