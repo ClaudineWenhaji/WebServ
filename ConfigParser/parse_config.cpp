@@ -1,9 +1,4 @@
-#include <iostream>
-#include <fstream>
-#include <sstream>
-#include <string>
-
-#include "data_struct_config.hpp"
+#include "webserv.hpp"
 
 std::string trim(const std::string& str)
 {
@@ -35,7 +30,7 @@ Config ParseConfig(const std::string& filepath)
 
     Config config;
     std::string line;
-    int line_number = 0;
+    // int line_number = 0;
 
     bool in_server = false;
     bool in_location = false;
@@ -45,7 +40,7 @@ Config ParseConfig(const std::string& filepath)
 
     while(std::getline(file, line))
     {
-        line_number++;
+        // line_number++;
 
         size_t comment_pos = line.find("#");
 
@@ -93,14 +88,58 @@ Config ParseConfig(const std::string& filepath)
             ss >> key;
 
             if (key == "root")
+            {
                 ss >> current_location.root;
+                if (!current_location.root.empty() && current_location.root[current_location.root.length() - 1] == ';')
+                    current_location.root.erase(current_location.root.length() - 1);
+            }
             else if (key == "autoindex")
             {
                 std::string val;
                 ss >> val;
+                if (!val.empty() && val[val.length() - 1] == ';')
+                    val.erase(val.length() - 1);
                 current_location.autoindex = (val == "on");
             }
             // Vous pourrez ajouter allowed_methods, index, etc. ici
+            else if (key == "allowed_methods")
+            {
+                std::string method;
+                while (ss >> method)
+                {
+                    if (!method.empty() && method[method.length() - 1] == ';')
+                    {
+                        method.erase(method.length() - 1);
+                        if (!method.empty())
+                            current_location.allowed_methods.push_back(method);
+                        break;
+                    }
+                    current_location.allowed_methods.push_back(method);
+                }
+            }
+            else if (key == "index")
+            {
+                std::string idx;
+                while (ss >> idx)
+                {
+                    if (!idx.empty() && idx[idx.length() - 1] == ';')
+                    {
+                        idx.erase(idx.length() - 1);
+                        if (!idx.empty())
+                            current_location.index_files.push_back(idx);
+                        break;
+                    }
+                    current_location.index_files.push_back(idx);
+                }
+            }
+            else if (key == "cgi_extension")
+            {
+                std::string ext, handler;
+                ss >> ext >> handler;
+                if (!handler.empty() && handler[handler.length() - 1] == ';')
+                    handler.erase(handler.length() - 1);
+                current_location.cgi_handlers[ext] = handler;
+            }
         }
 
         // Si on est a l'interieur du SERVEUR GLOBAL
@@ -112,10 +151,16 @@ Config ParseConfig(const std::string& filepath)
                 in_location = true;
                 current_location = LocationConfig(); // remise a 0 de la route
 
-                // Optionnel : on peut extraire le chemin de la route ici si besoin
-                // std::stringstream ss(line);
-                // std::string dummy;
-                // ss >> dummy >> current_location.path;
+                // Extraction du chemin de la route 
+                std::stringstream ss(line);
+                std::string dummy;
+                ss >> dummy >> current_location.path; // Récupère "/upload" ou "/"
+                
+                // Nettoyer l'accolade ouvrante si elle est collée ou gérée
+                // (par exemple si la ligne est "location /upload{")
+                size_t brace_pos = current_location.path.find('{');
+                if (brace_pos != std::string::npos)
+                    current_location.path = current_location.path.substr(0, brace_pos);
             }
             else
             {
@@ -130,11 +175,29 @@ Config ParseConfig(const std::string& filepath)
                     current_server.port = port;
                 }
                 else if (key == "host")
+                {
                     ss >> current_server.host;
+                    // Nettoyer le point-virgule de 127.0.0.1;
+                    if (!current_server.host.empty() && current_server.host[current_server.host.length() - 1] == ';')
+                        current_server.host.erase(current_server.host.length() - 1);
+                }
                 else if (key == "server_name")
+                {
                     ss >> current_server.server_name;
+                    if (!current_server.server_name.empty() && current_server.server_name[current_server.server_name.length() - 1] == ';')
+                        current_server.server_name.erase(current_server.server_name.length() - 1);
+                }
                 else if (key == "client_max_body_size")
                     ss >> current_server.client_max_body_size;
+                else if (key == "error_page")
+                {
+                    int code;
+                    std::string path;
+                    ss >> code >> path;
+                    if (!path.empty() && path[path.length() - 1] == ';')
+                        path.erase(path.length() - 1);
+                    current_server.error_pages[code] = path;
+                }
             }
         }
     }

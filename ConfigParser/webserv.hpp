@@ -1,6 +1,22 @@
+#ifndef WEBSERV_HPP
+# define WEBSERV_HPP
+
+// Définition des codes ANSI pour les couleurs
+#define RESET   "\033[0m"
+#define BOLD    "\033[1m"
+#define CYAN    "\033[36m"
+#define GREEN   "\033[32m"
+#define YELLOW  "\033[33m"
+#define MAGENTA "\033[35m"
+#define BLUE    "\033[34m"
+
 #include <string>
 #include <vector>
 #include <map>
+#include <iostream>
+#include <fstream>
+#include <sstream>
+#include <cstdlib>
 
 struct LocationConfig 
 {
@@ -29,3 +45,8 @@ struct Config
      
     std::vector<ServerConfig>   servers;
 };
+
+Config ParseConfig(const std::string& filepath);
+void printConfig(const Config& config);
+
+#endif
