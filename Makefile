@@ -8,7 +8,7 @@ SRCS		= main.cpp \
 		  			ConfigParser/print_config.cpp
 
 OBJS		= $(SRCS:.cpp=.o)
-INCLUDES	= -I.
+INCLUDES	= ./Headers
 
 all: $(NAME)
 
@@ -18,7 +18,7 @@ $(NAME): $(OBJS)
 
 %.o: %.cpp 
 	@printf "\033[36m[COMPILING] $<\033[0m\n"
-	@$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+	@$(CXX) $(CXXFLAGS) -I $(INCLUDES) -c $< -o $@
 
 clean:
 	rm -f $(OBJS)

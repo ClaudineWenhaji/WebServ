@@ -1,4 +1,4 @@
-#include "../webserv.hpp"
+#include "../Headers/webserv.hpp"
 
 void printConfig(const Config& config)
 {
