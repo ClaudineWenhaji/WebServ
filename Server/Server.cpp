@@ -26,8 +26,13 @@ void	runServer()
     // Rend le server non-bloquant
     fcntl(server_socket, F_SETFL, O_NONBLOCK);
 
-    // --------- configuration of IP's Address and Port through bind() et listen() -----//
+    // --- Permet de réutiliser le port immédiatement après un kill du serveur ---
+    int opt = 1;
+    setsockopt(server_socket, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
+    // --------- configuration of IP's Address and Port through bind() et listen() -----//
+    
+                    // 1. Lie le socket a l'adresse IP
     struct sockaddr_in server_address;
     server_address.sin_family = AF_INET;
     server_address.sin_port = htons(8080); // convert port to network byte order
@@ -39,8 +44,8 @@ void	runServer()
         close(server_socket);
         return;
     }
-
-    if (listen(server_socket, SOMAXCONN), < 0)
+                     // 2. Ecoute les connections entrantes
+    if (listen(server_socket, SOMAXCONN), < 0) // Sur Linux, SOMAXCONN = 128
     {
         std::cerr << "Error: listen failed" << std::endl;
         close(server_socket);
