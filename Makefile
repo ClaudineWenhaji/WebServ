@@ -4,11 +4,11 @@ CXX			= c++
 CXXFLAGS	= -Wall -Wextra -Werror -std=c++98 -g
 
 SRCS		= main.cpp \
-		  			ConfigParser/ConfigParser.cpp \
-		  			ConfigParser/print_config.cpp
+		  			Config/ConfigParser.cpp \
+		  			Config/print_config.cpp
 
 OBJS		= $(SRCS:.cpp=.o)
-INCLUDES	= ./Headers
+INCLUDES	= ./icludes
 
 all: $(NAME)
 

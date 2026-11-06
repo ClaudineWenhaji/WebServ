@@ -71,6 +71,7 @@ void	runServer()
     {
         // int poll(struct pollfd *fds, nnfds_t nfds, int timeout)
         // poll wait for some event on a file descriptor
+
         int activity = poll(&poll_fds[0], poll_fds.size(), -1);
 
         if (activity == -1)
