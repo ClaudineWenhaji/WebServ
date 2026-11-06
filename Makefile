@@ -4,11 +4,11 @@ CXX			= c++
 CXXFLAGS	= -Wall -Wextra -Werror -std=c++98 -g
 
 SRCS		= main.cpp \
-		  			ConfigParser/ConfigParser.cpp \
-		  			ConfigParser/print_config.cpp
+		  			Config/ConfigParser.cpp \
+		  			Config/print_config.cpp
 
 OBJS		= $(SRCS:.cpp=.o)
-INCLUDES	= -I.
+INCLUDES	= ./icludes
 
 all: $(NAME)
 
@@ -18,7 +18,7 @@ $(NAME): $(OBJS)
 
 %.o: %.cpp 
 	@printf "\033[36m[COMPILING] $<\033[0m\n"
-	@$(CXX) $(CXXFLAGS) $(INCLUDES) -c $< -o $@
+	@$(CXX) $(CXXFLAGS) -I $(INCLUDES) -c $< -o $@
 
 clean:
 	rm -f $(OBJS)

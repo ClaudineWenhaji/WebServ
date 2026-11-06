@@ -1,5 +1,5 @@
-#include "../webserv.hpp"
-#include "ConfigParser.hpp"
+#include "../includes/webserv.hpp"
+#include "../includes/ConfigParser.hpp"
 
 
 ConfigParser::ConfigParser(const std::string& filepath): _filepath(filepath), _in_server(false), _in_location(false) {}

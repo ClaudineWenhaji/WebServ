@@ -1,10 +1,11 @@
-#include "../webserv.hpp"
+#include "../includes/webserv.hpp"
 
 void printConfig(const Config& config)
 {
     std::cout << std::endl;
     std::cout << CYAN << BOLD << "================ CONFIGURATION DU SERVEUR ================" << RESET << std::endl;
     std::cout << std::endl;
+
     std::cout << "Nombre de blocs server : " << YELLOW << config.servers.size() << RESET << std::endl;
 
     for (size_t i = 0; i < config.servers.size(); ++i)
@@ -23,6 +24,8 @@ void printConfig(const Config& config)
         {
             std::cout << "      " << MAGENTA << it_err->first << RESET << " -> " << YELLOW << it_err->second << RESET << std::endl;
         }
+
+	std::cout << std::endl;
 
         std::cout << "  - Nombre de routes (locations) : " << YELLOW << s.locations.size() << RESET << std::endl;
 
