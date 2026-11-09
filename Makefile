@@ -3,16 +3,14 @@ NAME		= webserv
 CXX			= c++
 CXXFLAGS	= -Wall -Wextra -Werror -std=c++98 -g
 
-SRCS		= main.cpp \
-		  			Config/ConfigParser.cpp \
-		  			Config/print_config.cpp
-
+SRCS		= $(shell find ./srcs -name "*.cpp")
 OBJS		= $(SRCS:.cpp=.o)
-INCLUDES	= ./icludes
+INCLUDES	= includes
 
 all: $(NAME)
 
 $(NAME): $(OBJS)
+	@printf "\033[33m"Linking $(NAME)...\033[33m\n
 	$(CXX) $(CXXFLAGS) $(OBJS) -o $(NAME)
 	@printf "\033[32m[OK] WebServ successfully compiled !!!\033[0m\n"
 

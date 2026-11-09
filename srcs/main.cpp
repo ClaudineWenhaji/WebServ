@@ -1,6 +1,6 @@
 
-#include "includes/webserv.hpp"
-#include "includes/ConfigParser.hpp"
+#include "../includes/webserv.hpp"
+#include "../includes/ConfigManager.hpp"
 
 int main(int argc, char **argv)
 {
