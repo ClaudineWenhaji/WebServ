@@ -1,6 +1,8 @@
 
 #include "../includes/webserv.hpp"
 #include "../includes/ConfigManager.hpp"
+#include "../includes/Server.hpp"
+
 
 int main(int argc, char **argv)
 {
@@ -15,6 +17,10 @@ int main(int argc, char **argv)
     	ConfigParser parser(argv[1]); 
         Config config = parser.parse(); 
     	printConfig(config);
+
+        // Recuperer le port depuis config/default.conf
+        Server server(8080);
+        server.run();
     }
     catch (const std::exception& e)
     {

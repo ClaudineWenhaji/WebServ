@@ -10,7 +10,7 @@ INCLUDES	= includes
 all: $(NAME)
 
 $(NAME): $(OBJS)
-	@printf "\033[33m"Linking $(NAME)...\033[33m\n
+	@printf "\033[33m"[Linking] $(NAME)...\033[33m\n
 	$(CXX) $(CXXFLAGS) $(OBJS) -o $(NAME)
 	@printf "\033[32m[OK] WebServ successfully compiled !!!\033[0m\n"
 
