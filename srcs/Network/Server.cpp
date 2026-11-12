@@ -33,7 +33,7 @@ Server::Server(int port)
 
     // --------- Configuration of IP's Address and Port avec bind() et listen() --------- //
 
-                        // 1. Lie le socket a l'adresse IP
+                        // 1. Lie le socket a l'adresse IP de la Machine
                         // bind(): associe le socket au couple IP/Port
 
     struct sockaddr_in server_address;
@@ -86,7 +86,7 @@ void Server::acceptNewConnection()
         client_poll.revents = 0;
 
         _poll_fds.push_back(client_poll);
-        _clients[client_socket] = new Client(client_socket);
+        _clients[client_socket] = new Client(client_socket); // allocation dynamique
 
         std::cout << "New Client connected!" << std::endl;
 
@@ -101,32 +101,26 @@ void Server::handleClientData(size_t i)
     
     // recv(): Lit les octets envoyes par le client et les stocke dans buffer
     int bytes_read = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
-                
-    if (bytes_read < 0)
+            
+    if (bytes_read <= 0)
     {
-        if (errno == EAGAIN || errno == EWOULDBLOCK)
-            return;
-        
-        std::cerr << "Error: recv failed -> " << strerror(errno) << " (errno: " << errno << ")" << std::endl;
-
-        if (_clients.find(client_fd) != _clients.end())
+        if (bytes_read == 0)
         {
-            delete _clients[client_fd]; // on nettoie et supprime le client
-            _clients.erase(client_fd);
+            std::cout << "Client disconnected cleanly." << std::endl;
         }
-        close(client_fd);
-        _poll_fds.erase(_poll_fds.begin() + i); // poll arrete de le surveiller
-         --i;
-    }
-    else if (bytes_read == 0)
-    {
-        // bytes_read == 0: le client a proprement fermé sa connexion (EOF)
-        std::cout << "Client disconnected cleanly." << std::endl;
+        else
+        {
+            if (errno == EAGAIN || errno == EWOULDBLOCK) // Mode NON Bloquant - aucun octet disponible a lire. Pas une erreur juste return
+                return;
+
+            // vraie erreur system
+            std::cerr << "Error: recv failed -> " << strerror(errno) << " (errno: " << errno << ")" << std::endl;
+        }
 
         if (_clients.find(client_fd) != _clients.end())
         {
-            delete _clients[client_fd]; // on nettoie et supprime le client
-            _clients.erase(client_fd);
+            delete _clients[client_fd];         // appelle de destructeur de l'objet Client
+            _clients.erase(client_fd);          // supprime le client
         }
         close(client_fd);
         _poll_fds.erase(_poll_fds.begin() + i); // poll arrete de le surveiller
@@ -138,11 +132,11 @@ void Server::handleClientData(size_t i)
 
         // --- LA REPONSE HTTP "HELLO WORLD" ---
         std::string response = 
-            "HTTP/1.1 200 OK\r\n"
-            "Content-Type: text/plain\r\n"
-            "Content-Length: 12\r\n"
-            "\r\n"
-            "Hello World!";
+                            "HTTP/1.1 200 OK\r\n"
+                            "Content-Type: text/html\r\n"
+                            "Content-Length: 38\r\n"
+                            "\r\n"
+                            "Hello World!";
 
         send(client_fd, response.c_str(), response.size(), 0);
 
@@ -166,9 +160,19 @@ void Server::run()
         // Le serveur se met en pause et attend qu'un evenement se produise 
         // sur l'un des fds surveilles 
 
-        int activity = poll(&_poll_fds[0], _poll_fds.size(), -1); // -1: Pas de timeout (on attend indefinitivement qu'il se passe quelque chose)
+        /*struct pollfd {
+            int fd;         // the socket descriptor
+            short events;   // bitmap of events we're interested in
+            short revents;  // on return, bitmap of events that occurred
+        };*/
 
-        if (activity < 0)
+        int num_events = poll(&_poll_fds[0], _poll_fds.size(), -1); // -1: Pas de timeout (on attend indefinitivement qu'il se passe quelque chose)
+                                                                    // sinon par exemple 2500 2.5 second timeout
+
+        // if (num_events == 0)
+        //    std::cout << "Poll timed out!" << std::endl;
+
+        if (num_events < 0)
         {
             std::cerr << "Error when poll()" << std::endl;
             break;
@@ -204,13 +208,19 @@ Server::~Server()
     // Nettoyage de tous les clients connectés restants
     for (std::map<int, Client*>::iterator it = _clients.begin(); it != _clients.end(); ++it) 
     {
-        delete it->second; 
+        delete it->second; // detruit le client et ferme aussi automatiquement son socket
     }
     _clients.clear();
 
     if (_server_socket != -1) 
     {
         close(_server_socket);
+
+        // shutdown(_server_socket, 2); 
+        // 0: No more receives, 1: no more sends, 2: no more receives neither sends 
+        // shutdown() returns 0 on success, and -1 on error (with errno set accordingly).
+        // shutdown() doesn’t actually close the file descriptor—it just changes its usability. 
+        // To free a socket descriptor, you need to use close()
     }
 }
 

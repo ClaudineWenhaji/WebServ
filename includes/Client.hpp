@@ -10,7 +10,7 @@
 class Client
 {
     private:
-        int             _fd;
+        int             _client_socket;
         std::string     _request_buffer;
     
     public:

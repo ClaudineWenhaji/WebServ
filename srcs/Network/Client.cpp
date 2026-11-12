@@ -2,17 +2,11 @@
 
 #include <vector>
 
-Client::Client(int fd) : _fd(fd) {}
-
-Client::~Client() 
-{
-    if (_fd != -1)
-        close(_fd);
-}
+Client::Client(int fd) : _client_socket(fd) {}
 
 int Client::getFd() const 
 {
-    return _fd;
+    return _client_socket;
 }
 
 std::string& Client::getBuffer() 
@@ -23,3 +17,10 @@ void Client::appendData(const char* data, size_t size)
 {
     _request_buffer.append(data, size);
 }
+
+Client::~Client() 
+{
+    if (_client_socket != -1)
+        close(_client_socket);
+}
+
