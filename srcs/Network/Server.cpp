@@ -33,13 +33,16 @@ Server::Server(int port)
 
     // --------- Configuration of IP's Address and Port avec bind() et listen() --------- //
 
-                        // 1. Lie le socket a l'adresse IP de la Machine
-                        // bind(): associe le socket au couple IP/Port
+    // On definit l'adresse du serveur
 
     struct sockaddr_in server_address;
     server_address.sin_family = AF_INET;
     server_address.sin_port = htons(port);              // convertit le port: passer du format processeur au format reseau (network byte order)
     server_address.sin_addr.s_addr = htonl(INADDR_ANY); // accept connections on any IP
+
+
+    // 1. Lie le socket a l'adresse IP de la Machine
+    // bind(): associe le socket au couple IP/Port
 
     if (bind(_server_socket, (struct sockaddr*)&server_address, sizeof(server_address)) < 0)
     {
@@ -48,9 +51,9 @@ Server::Server(int port)
         return;
     }
 
-                        // 2. Ecoute les connections entrantes
-                        // listen(): met le socket en mode écoute 
-                        // en autorisant une file d'attente maximale définie par le système
+    // 2. Ecoute les connections entrantes
+    // listen(): met le socket en mode écoute 
+    // en autorisant une file d'attente maximale définie par le système
 
     if (listen(_server_socket, SOMAXCONN) < 0) // Sur Linux, SOMAXCONN = 128
     {
@@ -83,7 +86,7 @@ void Server::acceptNewConnection()
         struct pollfd client_poll;
         client_poll.fd = client_socket;
         client_poll.events = POLLIN;        // surveille quand le client enverra une requete HTTP
-        client_poll.revents = 0;
+        client_poll.revents = 0;            // aucune activite encore sur le client
 
         _poll_fds.push_back(client_poll);
         _clients[client_socket] = new Client(client_socket); // allocation dynamique
@@ -162,8 +165,8 @@ void Server::run()
 
         /*struct pollfd {
             int fd;         // the socket descriptor
-            short events;   // bitmap of events we're interested in
-            short revents;  // on return, bitmap of events that occurred
+            short events;   // donnees a lire ou encore nouvelle connexion prete a etre acceptee
+            short revents;  // evenements retournes qui se sont reellement produits
         };*/
 
         int num_events = poll(&_poll_fds[0], _poll_fds.size(), -1); // -1: Pas de timeout (on attend indefinitivement qu'il se passe quelque chose)
