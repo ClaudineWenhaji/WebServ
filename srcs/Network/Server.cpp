@@ -41,7 +41,7 @@ Server::Server(int port)
     server_address.sin_addr.s_addr = htonl(INADDR_ANY); // accept connections on any IP
 
 
-    // 1. Lie le socket a l'adresse IP de la Machine
+    // 1. On Lie le socket du serveur a l'adresse IP de la Machine
     // bind(): associe le socket au couple IP/Port
 
     if (bind(_server_socket, (struct sockaddr*)&server_address, sizeof(server_address)) < 0)
@@ -52,7 +52,7 @@ Server::Server(int port)
     }
 
     // 2. Ecoute les connections entrantes
-    // listen(): met le socket en mode écoute 
+    // listen(): met le socket serveur en mode écoute 
     // en autorisant une file d'attente maximale définie par le système
 
     if (listen(_server_socket, SOMAXCONN) < 0) // Sur Linux, SOMAXCONN = 128
@@ -103,8 +103,9 @@ void Server::handleClientData(size_t i)
     char buffer[1024];
     
     // recv(): Lit les octets envoyes par le client et les stocke dans buffer
-    int bytes_read = recv(client_fd, buffer, sizeof(buffer) - 1, 0);
-            
+
+    //int bytes_read = recv(client_fd, buffer, sizeof(buffer) - 1, 0); 
+    ssize_t bytes_read = recv(client_fd, buffer, sizeof(buffer) - 1, 0);           
     if (bytes_read <= 0)
     {
         if (bytes_read == 0)
@@ -134,23 +135,59 @@ void Server::handleClientData(size_t i)
         buffer[bytes_read] = '\0';
 
         // --- LA REPONSE HTTP "HELLO WORLD" ---
-        std::string response = 
+        /*std::string response = 
                             "HTTP/1.1 200 OK\r\n"
                             "Content-Type: text/html\r\n"
                             "Content-Length: 38\r\n"
                             "\r\n"
                             "Hello World!";
 
-        send(client_fd, response.c_str(), response.size(), 0);
+        send(client_fd, response.c_str(), response.size(), 0);*/
 
-        /*if (_clients.find(client_fd) != _clients.end()) 
+        if (_clients.find(client_fd) != _clients.end()) 
         {
             // On accumule les données dans le buffer interne du client concerné
             _clients[client_fd]->appendData(buffer, bytes_read);
         }
         std::cout << "Request chunk received from client_fd: " << client_fd << std::endl;
-        */
-        // TODO: Vérifier si la requête HTTP est complète pour l'envoyer au parseur //
+        
+        // TODO: Vérifier si la requête HTTP est complète pour l'envoyer au parseur
+
+        if (_clients[client_fd]->isRequestComplete())
+        {
+            std::cout << "Complete HTTP request received!" << std::endl;
+
+            std::string raw_request = _clients[client_fd]->getBuffer();
+            // (Ici, tu appelles le module de parsing de ton équipe, par exemple :)
+            // HttpRequest req(raw_request);
+            // if (!req.isParseSuccess()) {
+            //     // Gérer une erreur 400 Bad Request
+            // }
+
+            Response res;
+            
+            // Exemple : tu analyses ce que le client demande (ex: req.getPath())
+            std::string path = "www/index.html"; // chemin par défaut
+
+            if (res.loadFile(path)) 
+            {
+                res.setStatus(200);
+            } 
+            else 
+            {
+                res.setStatus(404);
+                res.setBody("<h1>404 Not Found</h1>");
+            }
+
+            std::string response = res.toString();
+            send(client_fd, response.c_str(), response.size(), 0);
+
+            /*delete _clients[client_fd];         
+            _clients.erase(client_fd);          
+            close(client_fd);
+            _poll_fds.erase(_poll_fds.begin() + i); 
+            --i;*/
+        }
     }
 }
 
@@ -171,10 +208,8 @@ void Server::run()
 
         int num_events = poll(&_poll_fds[0], _poll_fds.size(), -1); // -1: Pas de timeout (on attend indefinitivement qu'il se passe quelque chose)
                                                                     // sinon par exemple 2500 2.5 second timeout
-
-        // if (num_events == 0)
-        //    std::cout << "Poll timed out!" << std::endl;
-
+                                                                    // if (num_events == 0)
+                                                                    //    std::cout << "Poll timed out!" << std::endl;
         if (num_events < 0)
         {
             std::cerr << "Error when poll()" << std::endl;
@@ -191,14 +226,15 @@ void Server::run()
             // Si evenement de lecture (POLLIN)
             if (_poll_fds[i].revents & POLLIN) 
             {
-                // si l'evenement provient du serveur d'ecoute, 
-                // nouvelle connexion entrante
-                // on fait un accept pour creer un lien avec le client
+                
 
-                if (_poll_fds[i].fd == _server_socket)
+                if (_poll_fds[i].fd == _server_socket)   // si l'evenement provient du serveur d'ecoute, 
+                                                         // nouvelle connexion entrante
+                                                         // on fait un accept pour creer un lien avec le client
                     acceptNewConnection();
             
-                else     // s'il provient d'un client, on fait un recv pour lire sa requete HTTP                          
+                else                                     // s'il provient d'un client, 
+                                                         // on fait un recv pour lire sa requete HTTP                          
                     handleClientData(i);
             }
         }
