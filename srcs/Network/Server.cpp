@@ -152,16 +152,16 @@ void Server::handleClientData(size_t i)
 
         send(client_fd, response.c_str(), response.size(), 0);
 
-        /*if (_clients.find(client_fd) != _clients.end()) 
+        if (_clients.find(client_fd) != _clients.end()) 
         {
             // On accumule les données dans le buffer interne du client concerné
             _clients[client_fd]->appendData(buffer, bytes_read);
         }
         std::cout << "Request chunk received from client_fd: " << client_fd << std::endl;
-        */
+        
         // TODO: Vérifier si la requête HTTP est complète pour l'envoyer au parseur
 
-        /*
+        
         if (HttpRequest::isComplete(_clients[client_fd]->getBuffer()))
         {
             std::cout << "Complete HTTP request received!" << std::endl;
@@ -221,7 +221,7 @@ void Server::handleClientData(size_t i)
                 // _request_buffer = ancienne requete + nouvelle requete
                 // donc il faut vider sinon le parseur aura des problemes
         }
-        */
+        
     }
 }
 
