@@ -20,6 +20,7 @@ class Client
         int getFd() const;
         std::string &getBuffer();
         void appendData(const char* data, size_t size); 
+        coid clearBuffer();
 };
 
 #endif

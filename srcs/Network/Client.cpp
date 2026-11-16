@@ -18,6 +18,11 @@ void Client::appendData(const char* data, size_t size)
     _request_buffer.append(data, size);
 }
 
+void Client::clearBuffer()
+{
+    _request_buffer.clear();
+}
+
 Client::~Client() 
 {
     if (_client_socket != -1)

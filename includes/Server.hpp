@@ -21,10 +21,10 @@ class Server
         void handleClientData(size_t i);
 
     public:
-        Server(int port);
+        Server(const std::vector<int> &ports);
         ~Server();
 
-        void run();
+        void runServer();
 };
 
 #endif

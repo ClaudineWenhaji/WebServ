@@ -19,8 +19,10 @@ int main(int argc, char **argv)
     	printConfig(config);
 
         // Recuperer le port depuis config/default.conf
+        //std::vector<int> ports = configParser.getPorts();
+        //Server server(ports);
         Server server(8080);
-        server.run();
+        server.runServer();
     }
     catch (const std::exception& e)
     {
