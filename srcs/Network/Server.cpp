@@ -3,6 +3,8 @@
 // -------- l'acceptation des clients et la réception de leurs données.
 
 #include "../../includes/Server.hpp"
+#include "../../includes/HttpRequest.hpp"
+#include "../../includes/HttpResponse.hpp"
 
 #include <sys/socket.h>
 #include <fcntl.h>
@@ -154,71 +156,70 @@ void Server::handleClientData(size_t i)
     }
     else
     {
-        buffer[bytes_read] = '\0';
-
-        // --- LA REPONSE HTTP "HELLO WORLD" ---
-        std::string response = 
-                            "HTTP/1.1 200 OK\r\n"
-                            "Content-Type: text/html\r\n"
-                            "Content-Length: 38\r\n"
-                            "\r\n"
-                            "Hello World!";
-
-        send(client_fd, response.c_str(), response.size(), 0);
-        /*
+        /*buffer[bytes_read] = '\0';
         if (_clients.find(client_fd) != _clients.end()) 
         {
             // On accumule les données dans le buffer interne du client concerné
             _clients[client_fd]->appendData(buffer, bytes_read);
         }
-        std::cout << "Request chunk received from client_fd: " << client_fd << std::endl;
+        std::cout << "Request chunk received from client_fd: " << client_fd << std::endl;*/
         
         // TODO: Vérifier si la requête HTTP est complète pour l'envoyer au parseur
 
-        
-        if (HttpRequest::isComplete(_clients[client_fd]->getBuffer()))
+        Client* client = _clients[client_fd];
+        HttpParser& parser = client->getParser();
+        size_t consumed = 0;
+
+        // J'alimente le parseur avec les donnees clients brutes recues
+        std::string data(buffer, bytes_read);
+        HttpParser::ParseResult result = parser.feed(data, consumed);
+
+        if (result == HttpParser::PARSE_COMPLETE)
         {
             std::cout << "Complete HTTP request received!" << std::endl;
 
-            // Je recupere le texte brut accumule
-            std::string raw_request = _clients[client_fd]->getBuffer();
+            // Je recupere la requete analysee
+            const HttpRequest& req = parser.getRequest();
+            std::cout << " Method: " << req.getMethod() << std::endl;
+            std::cout << " URI:    " << req.getUri() << std::endl;
 
-            // puis j'appelle le module de parsing de Rodrigue
-            // HttpRequest req(raw_request);
-
-            // if (!req.isParseSuccess()) 
-            // {
-            //     Gérer une erreur 400 Bad Request
-            // }
-
-            // Je genere la reponse
-            Response res;
+            // je prepare la reponse HTTP 
             
             // J'analyse par exemple ce que le client demande 
             // (ex: req.getPath() ou fichier html, page d'erreur, script CGI, etc...)
-            std::string path = "www/index.html"; // chemin par défaut
+            //std::string filepath = "www/index.html"; // chemin par défaut
 
-            if (res.loadFile(path)) 
+            HttpResponse res;
+            std::string filepath = "www" + req.getUri();
+            if (filepath[filepath.size() - 1] == '/')
+                filepath += "index.html";
+
+            // tentative d'ouverture du fichier sur le disque
+            std::ifstream file(filepath.c_str(), std::ios::binary);
+            if (file.is_open()) 
             {
-                res.setStatus(200);
+                std::stringstream content;
+                content << file.rdbuf();
+                res.setStatusCode(200);
+                res.setBody(content.str());
             } 
             else 
             {
-                res.setStatus(404);
+                res.setStatusCode(404);
                 res.setBody("<h1>404 Not Found</h1>");
             }
 
             // J'envoie la reponse au client
-            std::string response = res.toString();
+            std::string response = res.serialize();
             send(client_fd, response.c_str(), response.size(), 0);
 
             // On verifie si le client veut fermer la connection
 
-            bool should_close = (raw_request.find("Connection: close ") != std::string::npos);
+            bool should_close = (req.getHeader("Connection") == "close");
             
             if (should_close)
             {
-                std::cout << "Client_fd " << client_fd << " close(Connection: close)." << std::endl;
+                std::cout << "Closing connection for client  " << client_fd << " (Connection: close)." << std::endl;
                 delete _clients[client_fd];         
                 _clients.erase(client_fd);          
                 close(client_fd);
@@ -228,15 +229,37 @@ void Server::handleClientData(size_t i)
             }
             else
             {
-                std::cout << "Keep-Alive: Client_fd " << client_fd << " kept open for next request." << std::endl;
-                _clients[client_fd]->clearBuffer();
+                //std::cout << "Keep-Alive: Client_fd " << client_fd << " kept open for next request." << std::endl;
+                //_clients[client_fd]->clearBuffer();
+                // Reinitialiser le parseur pour la prochaine requete sur la meme connection
+                parser.reset();
             }
                 // si on laisse une connexion ouverte sans vider le buffer
                 // la requete precedente reste stockee dedans
                 // si le meme client envoie une 2e requete plus tard
                 // _request_buffer = ancienne requete + nouvelle requete
                 // donc il faut vider sinon le parseur aura des problemes
-        }*/
+        }
+        else if (result == HttpParser::PARSE_ERROR)
+        {
+            int error_code = parser.getErrorCode();
+            std::cerr << "HTTP Parsing Error: code " << error_code << std::endl;
+
+            HttpResponse res;
+
+            std::stringstream err_body;
+            err_body << "<h1>HTTP Error " << error_code << "</h1>";
+            res.setBody(err_body.str());
+
+            std::string response = res.serialize();
+            send(client_fd, response.c_str(), response.size(), 0);
+            
+            delete _clients[client_fd];         
+            _clients.erase(client_fd);          
+            close(client_fd);
+            _poll_fds.erase(_poll_fds.begin() + i); 
+            --i;
+        }
         
     }
 }

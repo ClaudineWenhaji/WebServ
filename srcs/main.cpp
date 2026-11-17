@@ -24,8 +24,8 @@ int main(int argc, char **argv)
             ports.push_back(config.servers[i].port);
         if (ports.empty())
             throw std::runtime_error("Error: No server or port defined in configuration file");
+        
         Server server(ports);
-        //Server server(8080);
         server.runServer();
     }
     catch (const std::exception& e)

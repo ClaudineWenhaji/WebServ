@@ -1,0 +1,40 @@
+/* ************************************************************************** */
+/*                                                                            */
+/*                                                        :::      ::::::::   */
+/*   HttpResponse.hpp                                   :+:      :+:    :+:   */
+/*                                                    +:+ +:+         +:+     */
+/*   By: rhorace <rhorace@learner.42.tech>          +#+  +:+       +#+        */
+/*                                                +#+#+#+#+#+   +#+           */
+/*   Created: 2026/11/16 08:20:13 by rhorace           #+#    #+#             */
+/*   Updated: 2026/11/16 14:04:28 by rhorace          ###   ########.fr       */
+/*                                                                            */
+/* ************************************************************************** */
+
+#ifndef HTTPRESPONSE_HPP
+#define HTTPRESPONSE_HPP
+
+#include <string>
+#include <map>
+
+class HttpResponse
+{
+    private:
+        int _statusCode;
+        std::string _body;
+        std::map<std::string, std::string> _headers;
+
+        std::string reasonPhrase() const;
+
+    public:
+        HttpResponse();
+        ~HttpResponse();
+
+        void setStatusCode(int code);
+        void setBody(const std::string &body);
+        void setHeader(const std::string &key,
+                       const std::string &value);
+
+        std::string serialize() const;
+};
+
+#endif
