@@ -13,7 +13,7 @@
 #include <cerrno>
 #include <cstring>
 
-Server::Server(const std::vector<int> &port)
+Server::Server(const std::vector<int> &ports)
 {
     if (ports.empty())
     {
@@ -22,21 +22,21 @@ Server::Server(const std::vector<int> &port)
 
     for (size_t i = 0; i < ports.size(); i++)
     {
-        _server_socket = socket(AF_INET, SOCK_STREAM, 0);   // AF_INET: IPv4 protocol   SOCK_STREAM: TCP socket
+        int server_socket = socket(AF_INET, SOCK_STREAM, 0);   // AF_INET: IPv4 protocol   SOCK_STREAM: TCP socket
     
-        if (_server_socket < 0)
+        if (server_socket < 0)
         {
             throw std::runtime_error("Error: Socket creation  failed");
         }
 
         // --- Permet de réutiliser le port immédiatement après si on relance le serveur juste apres l'avoir ferme 
         int opt = 1;
-        setsockopt(_server_socket, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+        setsockopt(server_socket, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
 
         // Rend le socket non-bloquant
-        if (fcntl(_server_socket, F_SETFL, O_NONBLOCK) < 0)
+        if (fcntl(server_socket, F_SETFL, O_NONBLOCK) < 0)
         {
-            close(_server_socket);
+            close(server_socket);
             throw std::runtime_error("Error: tcntl failed.");
         }
 
@@ -54,54 +54,64 @@ Server::Server(const std::vector<int> &port)
         // 1. On Lie le socket du serveur a l'adresse IP de la Machine
         // bind(): associe le socket au couple IP/Port
 
-        if (bind(_server_socket, (struct sockaddr*)&server_address, sizeof(server_address)) < 0)
+        if (bind(server_socket, (struct sockaddr*)&server_address, sizeof(server_address)) < 0)
         {
-            close(_server_socket);
-            throw std::runtime_error("Error: bind failed on port");
+            close(server_socket);
+            std::stringstream ss;
+            ss << "Error: bind failed on port " << ports[i];
+            throw std::runtime_error(ss.str());
         }
 
         // 2. Ecoute les connections entrantes
         // listen(): met le socket serveur en mode écoute 
         // en autorisant une file d'attente maximale définie par le système
 
-        if (listen(_server_socket, SOMAXCONN) < 0) // Sur Linux, SOMAXCONN = 128
+        if (listen(server_socket, SOMAXCONN) < 0) // Sur Linux, SOMAXCONN = 128
         {
-            close(_server_socket);
+            close(server_socket);
             throw std::runtime_error("Error: Error: listen failed");
         }
 
+        _server_sockets.push_back(server_socket);
         // --------------- END OF BIND AND LISTEN ------------//
 
         // Configurer le socket du serveur pour qu'il soit surveillé par poll()
         struct pollfd server_poll;
-        server_poll.fd = _server_socket;    
+        server_poll.fd = server_socket;    
         server_poll.events = POLLIN;        // events: evenements attendus pour lecture
         server_poll.revents = 0;            // evenements detectes
         _poll_fds.push_back(server_poll);
 
-        std::cout << "Server listening on port : " << ports[i] << " (fd: " _server_socket << ")" << std::endl;
+        std::cout << "Server listening on port : " << ports[i] << " (fd: " << server_socket << ")" << std::endl;
     }
 }
 
-void Server::acceptNewConnection()
+void Server::acceptNewConnection(int server_fd)
 {
-    int client_socket = accept(_server_socket, NULL, NULL);
+    struct sockaddr_in client_address;
+    socklen_t client_len = sizeof(client_address);
+
+    //int client_socket = accept(server_fd, NULL, NULL);
+    int client_socket = accept(server_fd, (struct sockaddr*)&client_address, &client_len);
                 
-    if (client_socket > 0)
+    if (client_socket < 0)
     {
-        fcntl(client_socket, F_SETFL, O_NONBLOCK);
-                    
-        struct pollfd client_poll;
-        client_poll.fd = client_socket;
-        client_poll.events = POLLIN;        // surveille quand le client enverra une requete HTTP
-        client_poll.revents = 0;            // aucune activite encore sur le client
-
-        _poll_fds.push_back(client_poll);
-        _clients[client_socket] = new Client(client_socket); // allocation dynamique
-
-        std::cout << "New Client connected!" << std::endl;
-
+        std::cerr << "Error: accept failed -> " << strerror(errno) << std::endl;
+        return;
     }
+
+    fcntl(client_socket, F_SETFL, O_NONBLOCK);
+                    
+    struct pollfd client_poll;
+    client_poll.fd = client_socket;
+    client_poll.events = POLLIN;        // surveille quand le client enverra une requete HTTP
+    client_poll.revents = 0;            // aucune activite encore sur le client
+
+    _poll_fds.push_back(client_poll);
+    _clients[client_socket] = new Client(client_socket, server_fd); // allocation dynamique
+
+    std::cout << "New Client connected on server socket " << server_fd << "!" << std::endl;
+
 }
 
 // lorsqu'un client existant envoie des données (ou se déconnecte)
@@ -116,9 +126,13 @@ void Server::handleClientData(size_t i)
     
     if (bytes_read <= 0)
     {
+        int server_fd = -1;
+        if (_clients.find(client_fd) != _clients.end())
+            server_fd = _clients[client_fd]->getServerFd();
+
         if (bytes_read == 0)
         {
-            std::cout << "Client disconnected cleanly." << std::endl;
+            std::cout << "Client (fd: " << client_fd << ") disconnected cleanly from server fd: " << server_fd << std::endl;
         }
         else
         {
@@ -151,7 +165,7 @@ void Server::handleClientData(size_t i)
                             "Hello World!";
 
         send(client_fd, response.c_str(), response.size(), 0);
-
+        /*
         if (_clients.find(client_fd) != _clients.end()) 
         {
             // On accumule les données dans le buffer interne du client concerné
@@ -201,26 +215,28 @@ void Server::handleClientData(size_t i)
             // On verifie si le client veut fermer la connection
 
             bool should_close = (raw_request.find("Connection: close ") != std::string::npos);
+            
             if (should_close)
             {
+                std::cout << "Client_fd " << client_fd << " close(Connection: close)." << std::endl;
                 delete _clients[client_fd];         
                 _clients.erase(client_fd);          
                 close(client_fd);
                 _poll_fds.erase(_poll_fds.begin() + i); 
                 --i;
-                std::cout << "Client_fd " << client_fd << " close(Connection: close)." << std::endl;
+                
             }
             else
             {
-                _clients[client_fd]->clearBuffer();
                 std::cout << "Keep-Alive: Client_fd " << client_fd << " kept open for next request." << std::endl;
+                _clients[client_fd]->clearBuffer();
             }
                 // si on laisse une connexion ouverte sans vider le buffer
                 // la requete precedente reste stockee dedans
                 // si le meme client envoie une 2e requete plus tard
                 // _request_buffer = ancienne requete + nouvelle requete
                 // donc il faut vider sinon le parseur aura des problemes
-        }
+        }*/
         
     }
 }
@@ -238,7 +254,7 @@ void Server::runServer()
                         short revents;  // evenements retournes qui se sont reellement produits
                     };*/
 
-        int num_events = poll(&_poll_fds[0], _poll_fds.size(), -1);         // -1: Pas de timeout (on attend indefinitivement qu'il se passe quelque chose)
+        int num_events = poll(_poll_fds.data(), _poll_fds.size(), -1);         // -1: Pas de timeout (on attend indefinitivement qu'il se passe quelque chose)
                                                                             // sinon par exemple 2500 2.5 second timeout // if (num_events == 0)
                                                                                                                          //    std::cout << "Poll timed out!" << std::endl;
         if (num_events < 0)
@@ -257,9 +273,9 @@ void Server::runServer()
             {
                 int current_fd = _poll_fds[i].fd;
                 bool is_server_socket = false;
-                for (size_t j = 0; j < _server_socket.size(); j++)
+                for (size_t j = 0; j < _server_sockets.size(); j++)
                 {
-                    if (current_fd == _server_socket[j])   // si l'evenement provient du serveur d'ecoute, 
+                    if (current_fd == _server_sockets[j])   // si l'evenement provient du serveur d'ecoute, 
                     {
                         is_server_socket = true;
                         break;
@@ -280,22 +296,17 @@ void Server::runServer()
 
 Server::~Server()
 {
+    for (size_t i = 0; i < _server_sockets.size(); i++)
+    {
+        if (_server_sockets[i] != -1) 
+            close(_server_sockets[i]);
+
+    }
     // Nettoyage de tous les clients connectés restants
     for (std::map<int, Client*>::iterator it = _clients.begin(); it != _clients.end(); ++it) 
     {
         delete it->second; // detruit le client et ferme aussi automatiquement son socket
     }
     _clients.clear();
-
-    if (_server_socket != -1) 
-    {
-        close(_server_socket);
-
-        // shutdown(_server_socket, 2); 
-        // 0: No more receives, 1: no more sends, 2: no more receives neither sends 
-        // shutdown() returns 0 on success, and -1 on error (with errno set accordingly).
-        // shutdown() doesn’t actually close the file descriptor—it just changes its usability. 
-        // To free a socket descriptor, you need to use close()
-    }
 }
 

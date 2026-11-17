@@ -1,5 +1,5 @@
-#include "../includes/webserv.hpp"
-#include "../includes/ConfigManager.hpp"
+#include "../../includes/webserv.hpp"
+#include "../../includes/ConfigManager.hpp"
 
 
 ConfigParser::ConfigParser(const std::string& filepath): _filepath(filepath), _in_server(false), _in_location(false) {}
@@ -39,8 +39,8 @@ void ConfigParser::parseLocationDirective(const std::string& line, LocationConfi
 {
     std::stringstream ss(line); // transforme la ligne en flux de lecture
                                 // permet d'utiliser les opérateurs de flux (>>) pour découper facilement la ligne mot par mot.
-    std::string key; // va contenir le nom de la directive. ex: listen, port
-    ss >> key; // lit le flux ss en extrayant le 1er elmt separé par des espaces (ou des tabulations) et on le stocke dans key
+    std::string key;            // va contenir le nom de la directive. ex: listen, port
+    ss >> key;                  // lit le flux ss en extrayant le 1er elmt separé par des espaces (ou des tabulations) et on le stocke dans key
 
     if (key == "root")
     {

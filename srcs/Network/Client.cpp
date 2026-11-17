@@ -2,11 +2,16 @@
 
 #include <vector>
 
-Client::Client(int fd) : _client_socket(fd) {}
+Client::Client(int fd, int server_fd) : _client_socket(fd), _server_fd(server_fd) {}
 
 int Client::getFd() const 
 {
     return _client_socket;
+}
+
+int Client::getServerFd() const
+{
+    return _server_fd;
 }
 
 std::string& Client::getBuffer() 

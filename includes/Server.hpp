@@ -13,11 +13,11 @@ class Client;
 class Server
 {
     private:
-        int                         _server_socket;
+        std::vector<int>            _server_sockets;
         std::vector<struct pollfd>  _poll_fds;
         std::map<int, Client*>      _clients;
 
-        void acceptNewConnection();
+        void acceptNewConnection(int server_fd);
         void handleClientData(size_t i);
 
     public:
