@@ -5,6 +5,7 @@
 #include "../../includes/Server.hpp"
 #include "../../includes/HttpRequest.hpp"
 #include "../../includes/HttpResponse.hpp"
+#include "../../includes/HttpHandler.hpp"
 
 #include <sys/socket.h>
 #include <fcntl.h>
@@ -50,7 +51,7 @@ Server::Server(const std::vector<int> &ports)
         std::memset(&server_address, 0, sizeof(server_address));
         server_address.sin_family = AF_INET;
         server_address.sin_port = htons(ports[i]);              // convertit le port: passer du format processeur au format reseau (network byte order)
-        server_address.sin_addr.s_addr = htonl(INADDR_ANY); // accept connections on any IP
+        server_address.sin_addr.s_addr = htonl(INADDR_ANY);     // accept connections on any IP
 
 
         // 1. On Lie le socket du serveur a l'adresse IP de la Machine
@@ -112,7 +113,7 @@ void Server::acceptNewConnection(int server_fd)
     _poll_fds.push_back(client_poll);
     _clients[client_socket] = new Client(client_socket, server_fd); // allocation dynamique
 
-    std::cout << "New Client connected on server socket " << server_fd << "!" << std::endl;
+    std::cout << "New Client connected on Server Socket " << server_fd << "!" << std::endl;
 
 }
 
@@ -123,7 +124,6 @@ void Server::handleClientData(size_t i)
     char buffer[1024];
     
     // recv(): Lit les octets envoyes par le client et les stocke dans buffer
-    //int bytes_read = recv(client_fd, buffer, sizeof(buffer) - 1, 0); 
     ssize_t bytes_read = recv(client_fd, buffer, sizeof(buffer) - 1, 0);           
     
     if (bytes_read <= 0)
@@ -156,18 +156,9 @@ void Server::handleClientData(size_t i)
     }
     else
     {
-        /*buffer[bytes_read] = '\0';
-        if (_clients.find(client_fd) != _clients.end()) 
-        {
-            // On accumule les données dans le buffer interne du client concerné
-            _clients[client_fd]->appendData(buffer, bytes_read);
-        }
-        std::cout << "Request chunk received from client_fd: " << client_fd << std::endl;*/
-        
-        // TODO: Vérifier si la requête HTTP est complète pour l'envoyer au parseur
-
         Client* client = _clients[client_fd];
         HttpParser& parser = client->getParser();
+
         size_t consumed = 0;
 
         // J'alimente le parseur avec les donnees clients brutes recues
@@ -184,30 +175,9 @@ void Server::handleClientData(size_t i)
             std::cout << " URI:    " << req.getUri() << std::endl;
 
             // je prepare la reponse HTTP 
-            
-            // J'analyse par exemple ce que le client demande 
-            // (ex: req.getPath() ou fichier html, page d'erreur, script CGI, etc...)
-            //std::string filepath = "www/index.html"; // chemin par défaut
 
-            HttpResponse res;
-            std::string filepath = "www" + req.getUri();
-            if (filepath[filepath.size() - 1] == '/')
-                filepath += "index.html";
-
-            // tentative d'ouverture du fichier sur le disque
-            std::ifstream file(filepath.c_str(), std::ios::binary);
-            if (file.is_open()) 
-            {
-                std::stringstream content;
-                content << file.rdbuf();
-                res.setStatusCode(200);
-                res.setBody(content.str());
-            } 
-            else 
-            {
-                res.setStatusCode(404);
-                res.setBody("<h1>404 Not Found</h1>");
-            }
+            HttpHandler handler("www");
+            HttpResponse res = handler.handleRequest(req);
 
             // J'envoie la reponse au client
             std::string response = res.serialize();
@@ -229,16 +199,18 @@ void Server::handleClientData(size_t i)
             }
             else
             {
-                //std::cout << "Keep-Alive: Client_fd " << client_fd << " kept open for next request." << std::endl;
-                //_clients[client_fd]->clearBuffer();
                 // Reinitialiser le parseur pour la prochaine requete sur la meme connection
                 parser.reset();
             }
-                // si on laisse une connexion ouverte sans vider le buffer
-                // la requete precedente reste stockee dedans
+                // si on laisse une connexion ouverte sans vider le buffer ou reset le parseur
+                // la requete precedente reste stockee dans le buffer
                 // si le meme client envoie une 2e requete plus tard
-                // _request_buffer = ancienne requete + nouvelle requete
+                // buffer = ancienne requete + nouvelle requete
                 // donc il faut vider sinon le parseur aura des problemes
+        }
+        else if (result == HttpParser::PARSE_INCOMPLETE)
+        {
+            std::cout << "Request incomplete, waiting for more data..." << std::endl;
         }
         else if (result == HttpParser::PARSE_ERROR)
         {
@@ -253,7 +225,7 @@ void Server::handleClientData(size_t i)
 
             std::string response = res.serialize();
             send(client_fd, response.c_str(), response.size(), 0);
-            
+
             delete _clients[client_fd];         
             _clients.erase(client_fd);          
             close(client_fd);
@@ -278,7 +250,7 @@ void Server::runServer()
                     };*/
 
         int num_events = poll(_poll_fds.data(), _poll_fds.size(), -1);         // -1: Pas de timeout (on attend indefinitivement qu'il se passe quelque chose)
-                                                                            // sinon par exemple 2500 2.5 second timeout // if (num_events == 0)
+                                                                               // sinon par exemple 2500 2.5 second timeout // if (num_events == 0)
                                                                                                                          //    std::cout << "Poll timed out!" << std::endl;
         if (num_events < 0)
         {

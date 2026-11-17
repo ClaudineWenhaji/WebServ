@@ -13,7 +13,6 @@ class Client
     private:
         int             _client_socket;
         int             _server_fd;
-        //std::string     _request_buffer;
         HttpParser      _parser;
     
     public:
@@ -23,9 +22,6 @@ class Client
         int getFd() const;
         int getServerFd() const;
         HttpParser& getParser();
-        //std::string &getBuffer();
-        //void appendData(const char* data, size_t size); 
-        //void clearBuffer();
 };
 
 #endif
