@@ -17,8 +17,13 @@ class Server
         std::vector<struct pollfd>  _poll_fds;
         std::map<int, Client*>      _clients;
 
+        bool removeClient(size_t i);
+        bool handleDisconnectError(int client_fd, ssize_t bytes_read, size_t i);
+        bool processCompleteRequest(int client_fd, Client* client, size_t i);
+        bool sendParseErrorResponse(int client_fd, int error_code, size_t i);
+
         void acceptNewConnection(int server_fd);
-        void handleClientData(size_t i);
+        bool handleClientData(size_t i);
 
     public:
         Server(const std::vector<int> &ports);

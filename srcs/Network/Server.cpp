@@ -117,123 +117,136 @@ void Server::acceptNewConnection(int server_fd)
 
 }
 
+bool Server::removeClient(size_t i)
+{
+    int client_fd = _poll_fds[i].fd;
+
+    std::map<int, Client*>::iterator it = _clients.find(client_fd);
+    if (it != _clients.end())
+    {
+        delete it->second;
+        _clients.erase(it);
+    }
+
+    close(client_fd);
+    _poll_fds.erase(_poll_fds.begin() + i);
+    return true;
+}
+
+
+bool Server::handleDisconnectError(int client_fd, ssize_t bytes_read, size_t i)
+{
+    int server_fd = -1;
+
+    std::map<int, Client*>::iterator it = _clients.find(client_fd);
+    if (it != _clients.end())
+        server_fd = it->second->getServerFd();
+
+    if (bytes_read == 0)
+    {
+        std::cout << "Client (fd: " << client_fd << ") disconnected cleanly from server fd: " << server_fd << std::endl;
+    }
+    else
+    {
+        if (errno == EAGAIN || errno == EWOULDBLOCK) // Mode NON Bloquant - aucun octet disponible a lire. Pas une erreur juste return
+            return false;
+
+        // vraie erreur system
+        std::cerr << "Error: recv failed -> " << strerror(errno) << " (errno: " << errno << ")" << std::endl;
+    }
+    return removeClient(i);
+}
+
+bool Server::processCompleteRequest(int client_fd, Client* client, size_t i)
+{
+   // Je recupere la requete analysee
+   HttpParser& parser = client->getParser();
+    const HttpRequest& req = parser.getRequest();
+    std::cout << " Method: " << req.getMethod() << std::endl;
+    std::cout << " URI:    " << req.getUri() << std::endl;
+
+    // je prepare la reponse HTTP 
+    HttpHandler handler("www");
+    HttpResponse res = handler.handleRequest(req);
+
+    // J'envoie la reponse au client
+    std::string response = res.serialize();
+    send(client_fd, response.c_str(), response.size(), 0);
+
+    // On verifie si le client veut fermer la connection
+    if(req.getHeader("Connection") == "close")
+    {
+        std::cout << "Closing connection for client  " << client_fd << " (Connection: close)." << std::endl;
+        return removeClient(i);
+    }
+    // Reinitialiser le parseur pour la prochaine requete sur la meme connection
+    parser.reset();
+    return false;
+
+    // si on laisse une connexion ouverte sans vider le buffer ou reset le parseur
+    // la requete precedente reste stockee dans le buffer
+    // si le meme client envoie une 2e requete plus tard
+    // buffer = ancienne requete + nouvelle requete
+    // donc il faut vider sinon le parseur aura des problemes
+}
+
+bool Server::sendParseErrorResponse(int client_fd, int error_code, size_t i)
+{
+    std::cerr << "HTTP Parsing Error: code " << error_code << std::endl;
+
+    HttpResponse res;
+    res.setStatusCode(error_code);
+
+    std::stringstream err_body;
+    err_body << "<h1>HTTP Error " << error_code << "</h1>";
+    res.setBody(err_body.str());
+
+    std::string response = res.serialize();
+    send(client_fd, response.c_str(), response.size(), 0);
+            
+    return removeClient(i);
+}
+
+
 // lorsqu'un client existant envoie des données (ou se déconnecte)
-void Server::handleClientData(size_t i)
+bool Server::handleClientData(size_t i)
 {
     int client_fd = _poll_fds[i].fd;
     char buffer[1024];
     
     // recv(): Lit les octets envoyes par le client et les stocke dans buffer
-    ssize_t bytes_read = recv(client_fd, buffer, sizeof(buffer) - 1, 0);           
+    ssize_t bytes_read = recv(client_fd, buffer, sizeof(buffer) - 1, 0); 
+    std::cout << "recv " << bytes_read << " bytes on fd " << client_fd << std::endl;         
     
     if (bytes_read <= 0)
-    {
-        int server_fd = -1;
-        if (_clients.find(client_fd) != _clients.end())
-            server_fd = _clients[client_fd]->getServerFd();
+        return handleDisconnectError(client_fd, bytes_read, i);
+  
+    // qd un client est accepte, fd est incremente dans _poll_fds et son objet Client* dans _clients
+    // Client* contient HttpParser
+    // se rassurer que _poll_fds et _clients sont synchronises sinon segfault ou boucle infinie
+    std::map<int, Client*>::iterator client_it = _clients.find(client_fd);
+    if (client_it == _clients.end())
+        return removeClient(i);
 
-        if (bytes_read == 0)
-        {
-            std::cout << "Client (fd: " << client_fd << ") disconnected cleanly from server fd: " << server_fd << std::endl;
-        }
-        else
-        {
-            if (errno == EAGAIN || errno == EWOULDBLOCK) // Mode NON Bloquant - aucun octet disponible a lire. Pas une erreur juste return
-                return;
+    Client* client = _clients[client_fd];
+    size_t consumed = 0;
+    std::string data(buffer, bytes_read);
 
-            // vraie erreur system
-            std::cerr << "Error: recv failed -> " << strerror(errno) << " (errno: " << errno << ")" << std::endl;
-        }
+    // J'alimente le parseur avec les donnees clients brutes recues
+    HttpParser& parser = client->getParser();
+    HttpParser::ParseResult result = parser.feed(data, consumed);
 
-        if (_clients.find(client_fd) != _clients.end())
-        {
-            delete _clients[client_fd];         // appelle de destructeur de l'objet Client
-            _clients.erase(client_fd);          // supprime le client
-        }
-        close(client_fd);
-        _poll_fds.erase(_poll_fds.begin() + i); // poll arrete de le surveiller
-         --i;
+    if (result == HttpParser::PARSE_COMPLETE)
+    {          
+        std::cout << "Complete HTTP request received!" << std::endl;
+        return processCompleteRequest(client_fd, client, i);
     }
-    else
+    if (result == HttpParser::PARSE_INCOMPLETE)
     {
-        Client* client = _clients[client_fd];
-        HttpParser& parser = client->getParser();
-
-        size_t consumed = 0;
-
-        // J'alimente le parseur avec les donnees clients brutes recues
-        std::string data(buffer, bytes_read);
-        HttpParser::ParseResult result = parser.feed(data, consumed);
-
-        if (result == HttpParser::PARSE_COMPLETE)
-        {
-            std::cout << "Complete HTTP request received!" << std::endl;
-
-            // Je recupere la requete analysee
-            const HttpRequest& req = parser.getRequest();
-            std::cout << " Method: " << req.getMethod() << std::endl;
-            std::cout << " URI:    " << req.getUri() << std::endl;
-
-            // je prepare la reponse HTTP 
-
-            HttpHandler handler("www");
-            HttpResponse res = handler.handleRequest(req);
-
-            // J'envoie la reponse au client
-            std::string response = res.serialize();
-            send(client_fd, response.c_str(), response.size(), 0);
-
-            // On verifie si le client veut fermer la connection
-
-            bool should_close = (req.getHeader("Connection") == "close");
-            
-            if (should_close)
-            {
-                std::cout << "Closing connection for client  " << client_fd << " (Connection: close)." << std::endl;
-                delete _clients[client_fd];         
-                _clients.erase(client_fd);          
-                close(client_fd);
-                _poll_fds.erase(_poll_fds.begin() + i); 
-                --i;
-                
-            }
-            else
-            {
-                // Reinitialiser le parseur pour la prochaine requete sur la meme connection
-                parser.reset();
-            }
-                // si on laisse une connexion ouverte sans vider le buffer ou reset le parseur
-                // la requete precedente reste stockee dans le buffer
-                // si le meme client envoie une 2e requete plus tard
-                // buffer = ancienne requete + nouvelle requete
-                // donc il faut vider sinon le parseur aura des problemes
-        }
-        else if (result == HttpParser::PARSE_INCOMPLETE)
-        {
-            std::cout << "Request incomplete, waiting for more data..." << std::endl;
-        }
-        else if (result == HttpParser::PARSE_ERROR)
-        {
-            int error_code = parser.getErrorCode();
-            std::cerr << "HTTP Parsing Error: code " << error_code << std::endl;
-
-            HttpResponse res;
-
-            std::stringstream err_body;
-            err_body << "<h1>HTTP Error " << error_code << "</h1>";
-            res.setBody(err_body.str());
-
-            std::string response = res.serialize();
-            send(client_fd, response.c_str(), response.size(), 0);
-
-            delete _clients[client_fd];         
-            _clients.erase(client_fd);          
-            close(client_fd);
-            _poll_fds.erase(_poll_fds.begin() + i); 
-            --i;
-        }
-        
+        std::cout << "Request incomplete, waiting for more data..." << std::endl;
+        return false;
     }
+    return sendParseErrorResponse(client_fd, client->getParser().getErrorCode(), i);
 }
 
 void Server::runServer()
@@ -261,29 +274,43 @@ void Server::runServer()
 
         // une fois le serveur reveille par poll, on parcourt tous les fds pour voir lesquels ont une activite (revents)
 
-        for (size_t i = 0; i < _poll_fds.size(); i++)
+        //for (size_t i = 0; i < _poll_fds.size(); i++)
+        size_t i = 0;
+        while (i < _poll_fds.size())
         {
+            bool removed = false;
+            // removed:  sert à savoir si l'elt i vient d'etre efface de _poll_fds 
+            // pendant le tour de boucle en cours, 
+            // afin de decider si on doit incrementer i (i++) ou non
+
+
             // Si evenement de lecture (POLLIN)
             if (_poll_fds[i].revents & POLLIN) 
             {
                 int current_fd = _poll_fds[i].fd;
                 bool is_server_socket = false;
+
                 for (size_t j = 0; j < _server_sockets.size(); j++)
                 {
-                    if (current_fd == _server_sockets[j])   // si l'evenement provient du serveur d'ecoute, 
+                    if (current_fd == _server_sockets[j])   
                     {
                         is_server_socket = true;
                         break;
                     }
                 }
-                if (is_server_socket)                    // nouvelle connexion entrante
+                if (is_server_socket)                   // si l'evenement provient du serveur d'ecoute, 
+                                                        // nouvelle connexion entrante
                                                          // on fait un accept pour creer un lien avec le client
                     acceptNewConnection(current_fd);
             
                 else                                     // s'il provient d'un client, 
                                                          // on fait un recv pour lire sa requete HTTP                          
-                    handleClientData(i);
+                    removed = handleClientData(i);       // l'elt i a ete efface,
+                                                         // handleClientData(i) ferme et supprime le client i (_poll_fds.erase(_poll_fds.begin() + i)), 
+                                                         // le vecteur se décale 
             }
+            if (!removed)   // rien n'a ete efface, on passe a l'elt suivant
+                i++;
         }
     }
 
