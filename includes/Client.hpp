@@ -1,12 +1,13 @@
 #ifndef CLIENT_HPP
 # define CLIENT_HPP
 
-#include "webserv.hpp"
 #include "Server.hpp"
 #include "HttpParser.hpp"
 
+#include <sys/types.h>
 #include <unistd.h>
 #include <string>
+
 
 class Client
 {

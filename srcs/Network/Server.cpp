@@ -1,5 +1,5 @@
-// -------- création du socket d'écoute, 
-// -------- la boucle d'événements non bloquante (poll), 
+// -------- création du socket d'écoute,
+// -------- la boucle d'événements non bloquante (poll),
 // -------- l'acceptation des clients et la réception de leurs données.
 
 #include "../../includes/Server.hpp"
@@ -13,6 +13,7 @@
 #include <arpa/inet.h>
 #include <unistd.h>
 #include <iostream>
+#include <sstream>
 #include <cerrno>
 #include <cstring>
 
@@ -160,7 +161,7 @@ bool Server::handleDisconnectError(int client_fd, ssize_t bytes_read, size_t i)
 bool Server::processCompleteRequest(int client_fd, Client* client, size_t i)
 {
    // Je recupere la requete analysee
-   HttpParser& parser = client->getParser();
+    HttpParser& parser = client->getParser();
     const HttpRequest& req = parser.getRequest();
     std::cout << " Method: " << req.getMethod() << std::endl;
     std::cout << " URI:    " << req.getUri() << std::endl;
@@ -213,11 +214,11 @@ bool Server::handleClientData(size_t i)
 {
     int client_fd = _poll_fds[i].fd;
     char buffer[1024];
-    
+
     // recv(): Lit les octets envoyes par le client et les stocke dans buffer
     ssize_t bytes_read = recv(client_fd, buffer, sizeof(buffer) - 1, 0); 
     std::cout << "recv " << bytes_read << " bytes on fd " << client_fd << std::endl;         
-    
+
     if (bytes_read <= 0)
         return handleDisconnectError(client_fd, bytes_read, i);
   
@@ -254,7 +255,6 @@ void Server::runServer()
     while (true)
     {
         // Le serveur se met en pause et attend qu'un evenement se produise sur l'un des fds surveilles
-
         // int poll(struct pollfd *fds, nnfds_t nfds, int timeout) 
                     /*struct pollfd {
                         int fd;         // the socket descriptor
@@ -285,7 +285,7 @@ void Server::runServer()
 
 
             // Si evenement de lecture (POLLIN)
-            if (_poll_fds[i].revents & POLLIN) 
+            if (_poll_fds[i].revents & POLLIN)
             {
                 int current_fd = _poll_fds[i].fd;
                 bool is_server_socket = false;
@@ -325,7 +325,7 @@ Server::~Server()
 
     }
     // Nettoyage de tous les clients connectés restants
-    for (std::map<int, Client*>::iterator it = _clients.begin(); it != _clients.end(); ++it) 
+    for (std::map<int, Client*>::iterator it = _clients.begin(); it != _clients.end(); ++it)
     {
         delete it->second; // detruit le client et ferme aussi automatiquement son socket
     }

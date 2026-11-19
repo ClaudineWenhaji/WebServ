@@ -1,15 +1,16 @@
 #ifndef SERVER_HPP
 # define SERVER_HPP
 
-#include "webserv.hpp"
 #include "Client.hpp"
 
 #include <poll.h>
 #include <vector>
 #include <map>
+#include <cstddef>
+#include <sys/types.h>
+
 
 class Client;
-
 class Server
 {
     private:

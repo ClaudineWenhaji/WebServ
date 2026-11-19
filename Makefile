@@ -5,6 +5,7 @@ CXXFLAGS	= -Wall -Wextra -Werror -std=c++98 -g
 
 SRCS		= $(shell find ./srcs -name "*.cpp")
 OBJS		= $(SRCS:.cpp=.o)
+DEPS		= $(OBJS:.o=.d)
 INCLUDES	= includes
 
 all: $(NAME)
@@ -14,12 +15,12 @@ $(NAME): $(OBJS)
 	$(CXX) $(CXXFLAGS) $(OBJS) -o $(NAME)
 	@printf "\033[32m[OK] WebServ successfully compiled !!!\033[0m\n"
 
-%.o: %.cpp 
+%.o: %.cpp
 	@printf "\033[36m[COMPILING] $<\033[0m\n"
-	@$(CXX) $(CXXFLAGS) -I $(INCLUDES) -c $< -o $@
+	@$(CXX) $(CXXFLAGS) -MMD -MP -I $(INCLUDES) -c $< -o $@
 
 clean:
-	rm -f $(OBJS)
+	rm -f $(OBJS) $(DEPS)
 	@printf "\033[33m[CLEAN] Object Files cancelled.\033[0m\n"
 
 fclean: clean
@@ -27,5 +28,7 @@ fclean: clean
 	@printf "\033[31m[FCLEAN] Executable $(NAME) cancelled.\033[0m\n"
 
 re: fclean all
+
+-include $(DEPS)
 
 .PHONY: all clean fclean re

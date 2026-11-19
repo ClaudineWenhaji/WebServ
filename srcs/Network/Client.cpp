@@ -14,24 +14,10 @@ int Client::getServerFd() const
     return _server_fd;
 }
 
-/*std::string& Client::getBuffer() 
-{
-    return _request_buffer;
-}
-void Client::appendData(const char* data, size_t size) 
-{
-    _request_buffer.append(data, size);
-}*/
-
 HttpParser& Client::getParser()
 {
      return _parser;
 }
-
-/*void Client::clearBuffer()
-{
-    _request_buffer.clear();
-}*/
 
 Client::~Client() 
 {
