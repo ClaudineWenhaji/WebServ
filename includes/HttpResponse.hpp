@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   HttpResponse.hpp                                   :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: rhorace <rhorace@learner.42.tech>          +#+  +:+       +#+        */
+/*   By: rhorace <rhorace@student.42paris.fr>       +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 08:20:13 by rhorace           #+#    #+#             */
-/*   Updated: 2026/11/16 14:04:28 by rhorace          ###   ########.fr       */
+/*   Updated: 2026/11/17 15:43:12 by rhorace          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -19,9 +19,9 @@
 class HttpResponse
 {
     private:
-        int _statusCode;
-        std::string _body;
-        std::map<std::string, std::string> _headers;
+        int                                 _statusCode;
+        std::string                         _body;
+        std::map<std::string, std::string>  _headers;
 
         std::string reasonPhrase() const;
 
@@ -31,8 +31,7 @@ class HttpResponse
 
         void setStatusCode(int code);
         void setBody(const std::string &body);
-        void setHeader(const std::string &key,
-                       const std::string &value);
+        void setHeader(const std::string &key, const std::string &value);
 
         std::string serialize() const;
 };

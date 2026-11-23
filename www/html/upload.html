@@ -1,0 +1,48 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Webserv - Upload</title>
+</head>
+<body>
+    <h1>Upload de fichiers</h1>
+
+    <input type="file" id="fichier">
+    <button onclick="upload()">Envoyer</button>
+
+    <p id="resultat"></p>
+
+    <script>
+        async function upload() {
+            const fichier =
+                document.getElementById("fichier").files[0];
+
+            if (!fichier) {
+                alert("Sélectionne un fichier !");
+                return;
+            }
+
+            try {
+                const response = await fetch(
+                    "/upload/" + encodeURIComponent(fichier.name),
+                    {
+                        method: "POST",
+                        headers: {
+                            "Content-Type": "application/octet-stream"
+                        },
+                        body: fichier
+                    }
+                );
+
+                document.getElementById("resultat").textContent =
+                    "HTTP " + response.status +
+                    " " + response.statusText;
+            } catch (error) {
+                document.getElementById("resultat").textContent =
+                    "Erreur : " + error.message;
+            }
+        }
+    </script>
+</body>
+</html>

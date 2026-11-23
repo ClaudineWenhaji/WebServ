@@ -3,14 +3,14 @@
 /*                                                        :::      ::::::::   */
 /*   HttpResponse.cpp                                   :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: clwenhaj <clwenhaj@student.42.fr>          +#+  +:+       +#+        */
+/*   By: rhorace <rhorace@student.42paris.fr>       +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 08:18:19 by rhorace           #+#    #+#             */
-/*   Updated: 2026/11/17 14:18:52 by clwenhaj         ###   ########.fr       */
+/*   Updated: 2026/11/17 12:55:15 by rhorace          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "../../includes/HttpResponse.hpp"
+#include "HttpResponse.hpp"
 #include <sstream>
 
 HttpResponse::HttpResponse() : _statusCode(200)
@@ -49,6 +49,7 @@ std::string HttpResponse::reasonPhrase() const
         case 403: return "Forbidden";
         case 404: return "Not Found";
         case 405: return "Method Not Allowed";
+        case 409: return "Conflict";
         case 413: return "Payload Too Large";
         case 500: return "Internal Server Error";
         case 501: return "Not Implemented";
@@ -71,9 +72,15 @@ std::string HttpResponse::serialize() const
             response << it->first << ": " << it->second << "\r\n";
     }
 
-    response << "Content-Length: " << _body.size() << "\r\n";
+    if (_statusCode != 204)
+    {
+        response << "Content-Length: " << _body.size() << "\r\n";
+    }
+
     response << "\r\n";
-    response << _body;
+
+    if (_statusCode != 204)
+        response << _body;
 
     return response.str();
 }

@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   HttpParser.hpp                                     :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: rhorace <rhorace@learner.42.tech>          +#+  +:+       +#+        */
+/*   By: rhorace <rhorace@student.42paris.fr>       +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 08:19:45 by rhorace           #+#    #+#             */
-/*   Updated: 2026/11/16 14:03:54 by rhorace          ###   ########.fr       */
+/*   Updated: 2026/11/17 15:41:26 by rhorace          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -28,17 +28,17 @@ class HttpParser
         };
 
     private:
-        HttpRequest _request;
-        State _state;
-        std::string _line;
-        size_t _bodyReceived;
-        size_t _contentLength;
-        size_t _chunkRemaining;
-        size_t _maxBodySize;
-        unsigned int _chunkCrLfPosition;
-        bool _hasContentLength;
-        bool _chunked;
-        int _errorCode;
+        HttpRequest     _request;
+        State           _state;
+        std::string     _line;
+        size_t          _bodyReceived;
+        size_t          _contentLength;
+        size_t          _chunkRemaining;
+        size_t          _maxBodySize;
+        unsigned int    _chunkCrLfPosition;
+        bool            _hasContentLength;
+        bool            _chunked;
+        int             _errorCode;
 
         void fail(int status);
         bool readLine(const std::string &data, size_t &position, int limitStatus, bool &complete);

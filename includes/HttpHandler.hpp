@@ -3,39 +3,46 @@
 /*                                                        :::      ::::::::   */
 /*   HttpHandler.hpp                                    :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: rhorace <rhorace@learner.42.tech>          +#+  +:+       +#+        */
+/*   By: rhorace <rhorace@student.42paris.fr>       +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 08:19:22 by rhorace           #+#    #+#             */
-/*   Updated: 2026/11/16 14:03:42 by rhorace          ###   ########.fr       */
+/*   Updated: 2026/11/17 13:19:44 by rhorace          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
+
 
 #ifndef HTTPHANDLER_HPP
 #define HTTPHANDLER_HPP
 
 #include "HttpRequest.hpp"
 #include "HttpResponse.hpp"
+#include "ServerConfig.hpp"
+#include "LocationConfig.hpp"
 #include <string>
 
 class HttpHandler
 {
     private:
-        std::string _root;
+        const ServerConfig &_config;
 
-        std::string contentType(const std::string &path) const;
+        const LocationConfig *findLocation(
+            const std::string &path) const;
+
+        HttpResponse directoryListing(const std::string &directory,
+                                      const std::string &uri) const;
+
+        std::string contentType(
+            const std::string &path) const;
+
 		HttpResponse errorResponse(int code) const;
-		/*Nous pourrons alors remplacer :
-			response.setStatusCode(404);
-			return response;
-		Par :
-			return errorResponse(404);
-		*/
 
     public:
-        HttpHandler(const std::string &root);
+        HttpHandler(const ServerConfig &config);
         ~HttpHandler();
 
-        HttpResponse handleRequest(const HttpRequest &request) const;
+        HttpResponse handleRequest(
+            const HttpRequest &request) const;
 };
 
 #endif
+

@@ -1,0 +1,52 @@
+
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>Webserv - POST et DELETE</title>
+</head>
+<body>
+    <h1>Tester POST et DELETE</h1>
+
+    <textarea id="message">Bonjour Webserv !</textarea>
+
+    <p>
+        <button onclick="envoyerPOST()">POST</button>
+        <button onclick="envoyerDELETE()">DELETE</button>
+    </p>
+
+    <pre id="resultat"></pre>
+
+    <script>
+        async function envoyerPOST() {
+            try {
+                const response = await fetch("/upload/test.txt", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "text/plain"
+                    },
+                    body: document.getElementById("message").value
+                });
+
+                document.getElementById("resultat").textContent =
+                    "POST : " + response.status + " " + response.statusText;
+            } catch (error) {
+                document.getElementById("resultat").textContent = error;
+            }
+        }
+
+        async function envoyerDELETE() {
+            try {
+                const response = await fetch("/upload/test.txt", {
+                    method: "DELETE"
+                });
+
+                document.getElementById("resultat").textContent =
+                    "DELETE : " + response.status + " " + response.statusText;
+            } catch (error) {
+                document.getElementById("resultat").textContent = error;
+            }
+        }
+    </script>
+</body>
+</html>

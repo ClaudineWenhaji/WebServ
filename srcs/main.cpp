@@ -14,6 +14,27 @@
 #include "../includes/ConfigParser.hpp"
 #include "../includes/ServerConfig.hpp"
 #include "../includes/Server.hpp"
+#include "../includes/w_color.hpp"
+
+#include <csignal>
+
+volatile sig_atomic_t g_running = 1;
+
+extern "C" void handleSignal(int signal)
+{
+    (void)signal;
+    g_running = 0;
+}
+
+void banner()
+{	std::cout << BLINK << GREEN;
+    std::cout << " __        __   _" << std::endl;
+	std::cout << " \\ \\      / /__| |__  ___  ___ _ ____   __" << std::endl;
+	std::cout << "  \\ \\ /\\ / / _ \\ '_ \\/ __|/ _ \\ '__\\ \\ / /" << std::endl;
+	std::cout << "   \\ V  V /  __/ |_) \\__ \\  __/ |   \\ V /" << std::endl;
+	std::cout << "    \\_/\\_/ \\___|_.__/|___/\\___|_|    \\_/" << std::endl;
+	std::cout << RESET << std::endl << std::endl;
+}
 
 int main(int argc, char **argv)
 {
@@ -22,26 +43,20 @@ int main(int argc, char **argv)
         std::cerr << "Usage: ./webserv <config_file>" << std::endl;
         return 1;
     }
+    std::signal(SIGINT, handleSignal);
+    std::signal(SIGTERM, handleSignal);
+
     try
-    {	
-    	ConfigParser parser(argv[1]); 
-        std::vector<ServerConfig> configs = parser.parse(); 
+    {
+    	ConfigParser parser(argv[1]);
+        std::vector<ServerConfig> configs = parser.parse();
 
-        std::cout << "Number of block server found : " << configs.size() << std::endl;
+         banner();
 
-        // Recuperer le port depuis config/default.conf
-        std::vector<int> ports;
-        for (size_t i = 0; i < configs.size(); i++)
-        {
-            for (size_t j = 0; j < configs[i].listens.size(); j++)
-            {
-                ports.push_back(configs[i].listens[j].second);
-            }
-        }
-        if (ports.empty())
-            throw std::runtime_error("Error: No server or port defined in configuration file");
-        
-        Server server(ports);
+        std::cout << "Number of block server found : " 
+                  << configs.size() << std::endl;
+
+        Server server(configs);
         server.runServer();
     }
     catch (const std::exception& e)
@@ -49,5 +64,6 @@ int main(int argc, char **argv)
         std::cerr << e.what() << std::endl;
         return 1;
     }
+
     return 0;
 }

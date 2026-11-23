@@ -3,14 +3,14 @@
 /*                                                        :::      ::::::::   */
 /*   HttpParser.cpp                                     :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: clwenhaj <clwenhaj@student.42.fr>          +#+  +:+       +#+        */
+/*   By: rhorace <rhorace@student.42paris.fr>       +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 08:17:50 by rhorace           #+#    #+#             */
-/*   Updated: 2026/11/17 14:18:21 by clwenhaj         ###   ########.fr       */
+/*   Updated: 2026/11/17 16:19:36 by rhorace          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
-#include "../../includes/HttpParser.hpp"
+#include "HttpParser.hpp"
 #include <cctype>
 #include <limits>
 
@@ -47,28 +47,29 @@ static bool tokenChar(unsigned char c)
     if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'))
         return true;
 
+    // Si c fait partie de ces carctères c'est bon !
     return std::string("!#$%&'*+-.^_`|~").find(static_cast<char>(c)) != std::string::npos;
 }
 
-// Vérifie qu'une chaîne entière constitue un token HTTP valide.
-static bool validToken(const std::string &s)
+// Vérifie qu'une clef de header/trailer est valide (key:value) ou method
+static bool validToken(const std::string &str)
 {
-    if (s.empty())
+    if (str.empty())
         return false;
 
-    for (size_t i = 0; i < s.size(); ++i)
-        if (!tokenChar(static_cast<unsigned char>(s[i])))
+    for (size_t i = 0; i < str.size(); ++i)
+        if (!tokenChar(static_cast<unsigned char>(str[i])))
             return false;
 
     return true;
 }
 
-// Vérifie qu'une valeur de header ne contient pas de caractères de contrôle interdits.
-static bool validFieldValue(const std::string &s)
+// Vérifie qu'une valeur de header/trailer est valide (key:value)
+static bool validFieldValue(const std::string &str)
 {
-    for (size_t i = 0; i < s.size(); ++i)
+    for (size_t i = 0; i < str.size(); ++i)
     {
-        unsigned char c = static_cast<unsigned char>(s[i]);
+        unsigned char c = static_cast<unsigned char>(str[i]);
 
         if ((c < 32 && c != '\t') || c == 127)
             return false;
@@ -99,7 +100,7 @@ void HttpParser::fail(int status)
     _state = STATE_ERROR;
 }
 
-// Réinitialise les informations de la requête et les compteurs internes, tout en conservant la configuration du parser.
+// Réinitialise les informations de la requête.
 void HttpParser::clearRequest()
 {
     _request = HttpRequest();
@@ -130,9 +131,9 @@ void HttpParser::nextRequest()
 // Définit la taille maximale autorisée pour le body et vérifie les limites déjà connues.
 void HttpParser::setMaxBodySize(size_t size)
 {
-    _maxBodySize = size;
-
     size_t received;
+
+    _maxBodySize = size;
 
     if (_bodyReceived > size)
         received = size;
@@ -192,6 +193,7 @@ bool HttpParser::readLine(const std::string &data, size_t &position, int limitSt
         }
 
         // Convertir le caractère en unsigned char
+        // Sur un système, si char est signé, un octet dont la valeur est supérieure à 127 peut être interprété comme un nombre négatif.
         unsigned char uc = static_cast<unsigned char>(c);
 
         if ((uc < 32 && uc != '\r' && uc != '\t') || uc == 127)
@@ -236,7 +238,10 @@ bool HttpParser::parseRequestLine(const std::string &line)
     if (version.size() != 8 || version.substr(0, 5) != "HTTP/" ||
         version[5] < '0' || version[5] > '9' || version[6] != '.' ||
         version[7] < '0' || version[7] > '9')
+    {
+        fail(400);
         return false;
+    }
 
     if (version != "HTTP/1.1" && version != "HTTP/1.0")
     {
@@ -251,7 +256,7 @@ bool HttpParser::parseRequestLine(const std::string &line)
     return true;
 }
 
-// Convertit la taille annoncée du body en nombre, en vérifiant sa validité et la limite configurée.
+// Convertit la taille annoncée du body en nombre, en vérifiant sa validité.
 bool HttpParser::parseContentLength(const std::string &s)
 {
     if (s.empty())
@@ -321,7 +326,7 @@ bool HttpParser::parseHeader(const std::string &line)
         if (_request.hasHeader(key) || value.empty() || value.find(',') != std::string::npos)
             return false;
     }
-    else if (_request.hasHeader(key))
+    else if (_request.hasHeader(key)) // Pour les headers qui portent le même nom
     {
         std::string separator;
 
@@ -336,7 +341,7 @@ bool HttpParser::parseHeader(const std::string &line)
     return true;
 }
 
-// Vérifie les conditions de fin des headers et détermine si le parser doit lire un body classique, un body chunked ou terminer la requête.
+// Vérifie la fin des headers et détermine si le parser doit lire un body classique, un body chunked ou terminer la requête.
 bool HttpParser::finishHeaders()
 {
     if (_request.getVersion() == "HTTP/1.1" && !_request.hasHeader("host"))
@@ -354,6 +359,7 @@ bool HttpParser::finishHeaders()
 // Lit la taille hexadécimale d'un chunk et vérifie que le body ne dépasse pas la limite autorisée.
 bool HttpParser::parseChunkSize(const std::string &line)
 {
+    // Pour les chunks avec extension : 5;name=test
     size_t end = line.find(';');
 
     if (end == std::string::npos)
@@ -396,7 +402,7 @@ bool HttpParser::parseChunkSize(const std::string &line)
     return true;
 }
 
-// Vérifie les headers supplémentaires placés après le dernier chunk, sans les conserver dans notre implémentation.
+// Vérifie les headers supplémentaires placés après le dernier chunk, sans les conserver.
 bool HttpParser::parseTrailer(const std::string &line)
 {
     size_t colon = line.find(':');
@@ -418,11 +424,6 @@ bool HttpParser::parseTrailer(const std::string &line)
     return true;
 }
 
-/* Permet de recevoir progressivement une requête HTTP, de l'analyser et de
-déterminer si elle est complète, incomplète ou invalide.
-Elle conserve son état entre les appels, afin de reprendre l'analyse exactement
-là où elle s'était arrêtée. */
-
 HttpParser::ParseResult HttpParser::feed(const std::string &data, size_t &consumed)
 {
     consumed = 0;
@@ -441,18 +442,13 @@ HttpParser::ParseResult HttpParser::feed(const std::string &data, size_t &consum
         {
             bool complete = false;
 
-            // Les caractères incomplets sont conservés dans _line par readline() entre les appels à feed().
-            if (!readLine(data, consumed, 414, complete)) // 414	URI Too Long
+            if (!readLine(data, consumed, 414, complete))
                 return PARSE_ERROR;
 
             if (!complete)
                 return PARSE_INCOMPLETE;
 
-            /*Echanger le contenu des deux chaînes, sans recopier les caractères.
-            Après l'échange :
-                - line contient la ligne complète.
-                - _line devient vide, puisqu'au départ line était vide.
-            Le parseur est prêt à accumuler la ligne suivante.*/
+            // Les caractères incomplets sont conservés dans _line entre les appels à feed().
             std::string line;
             line.swap(_line);
 
@@ -484,7 +480,7 @@ HttpParser::ParseResult HttpParser::feed(const std::string &data, size_t &consum
             // Ligne vide : fin des headers
             if (line.empty())
             {
-                if (!finishHeaders()) // _contentLength ? _chunked ?
+                if (!finishHeaders()) // _contentLength ? _chunked ? complete ?
                 {
                     if (_state != STATE_ERROR)
                         fail(400);
@@ -636,7 +632,7 @@ HttpParser::ParseResult HttpParser::feed(const std::string &data, size_t &consum
             std::string line;
             line.swap(_line);
 
-            // Ligne vide : fin de la requête chunked
+            // Ligne vide : fin des trailers
             if (line.empty())
             {
                 _state = STATE_COMPLETE;

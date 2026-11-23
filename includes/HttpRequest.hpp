@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   HttpRequest.hpp                                    :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: rhorace <rhorace@learner.42.tech>          +#+  +:+       +#+        */
+/*   By: rhorace <rhorace@student.42paris.fr>       +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 08:20:02 by rhorace           #+#    #+#             */
-/*   Updated: 2026/11/16 14:04:04 by rhorace          ###   ########.fr       */
+/*   Updated: 2026/11/17 15:42:15 by rhorace          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -20,11 +20,11 @@
 class HttpRequest
 {
     private:
-        std::string _method;
-        std::string _uri;
-        std::string _version;
-        std::map<std::string, std::string> _headers;
-        std::string _body;
+        std::string                         _method;
+        std::string                         _uri;
+        std::string                         _version;
+        std::map<std::string, std::string>  _headers;
+        std::string                         _body;
 
     public:
         HttpRequest();
