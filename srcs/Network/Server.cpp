@@ -17,13 +17,11 @@
 #include <unistd.h>
 #include <iostream>
 #include <sstream>
-#include <cerrno>
 #include <cstring>
 
-/*
+
 #include <csignal>
 extern volatile sig_atomic_t g_running;
-*/
 
 Server::Server(const std::vector<ServerConfig> &configs): _configs(configs)
 {
@@ -39,6 +37,7 @@ Server::Server(const std::vector<ServerConfig> &configs): _configs(configs)
     // deduplication et regroupement via std::map 
     // endpointMap associe chaque paire (interface, port) à la liste std::vector<ServerConfig> 
     // de tous les blocs server qui écoutent sur ce même couple
+    
     std::map<std::pair<std::string, int>, std::vector<ServerConfig> > endpointMap;
 
     for (size_t i = 0; i < _configs.size(); ++i)
@@ -185,33 +184,35 @@ const ServerConfig& Server::selectServerConfig(int server_fd, const HttpRequest&
 
 void Server::acceptNewConnection(int server_fd)
 {
-    struct sockaddr_in client_address;
-    socklen_t client_len = sizeof(client_address);
-
-    //int client_socket = accept(server_fd, NULL, NULL);
-    int client_socket = accept(server_fd, (struct sockaddr*)&client_address, &client_len);
-
-    if (client_socket < 0)
+    while (true)
     {
-        std::cerr << "Error: accept failed -> " << std::endl;
-        return;
-    }
+        struct sockaddr_in client_address;
+        socklen_t client_len = sizeof(client_address);
 
-    fcntl(client_socket, F_SETFL, O_NONBLOCK);
+        //int client_socket = accept(server_fd, NULL, NULL);
+        int client_socket = accept(server_fd, (struct sockaddr*)&client_address, &client_len);
+        if (client_socket < 0)
+            break;
+
+        if (fcntl(client_socket, F_SETFL, O_NONBLOCK) < 0)
+        {
+            std::cerr << "Error: fcntl failed on client fd " << client_socket << std::endl;
+            close(client_socket);
+            continue;
+        }
     
-    // Configurer le socket du client pour qu'il soit surveillé par poll()
+        // Configurer le socket du client pour qu'il soit surveillé par poll()
+        struct pollfd client_poll;
+        client_poll.fd = client_socket;
+        client_poll.events = POLLIN;        // surveille quand le client enverra une requete HTTP
+        client_poll.revents = 0;            // aucune activite encore sur le client
 
-    struct pollfd client_poll;
-    client_poll.fd = client_socket;
-    client_poll.events = POLLIN;        // surveille quand le client enverra une requete HTTP
-    client_poll.revents = 0;            // aucune activite encore sur le client
+        _poll_fds.push_back(client_poll);
+        _clients[client_socket] = new Client(client_socket, server_fd); // allocation dynamique
 
-    _poll_fds.push_back(client_poll);
-    _clients[client_socket] = new Client(client_socket, server_fd); // allocation dynamique
-
-    std::cout << "New Client connected on Server Socket " << server_fd 
-              << " (client fd: " << client_socket << ")" << std::endl;
-
+        std::cout << "New Client connected on Server Socket " << server_fd 
+                  << " (client fd: " << client_socket << ")" << std::endl;
+    }
 }
 
 bool Server::removeClient(size_t i)
@@ -245,7 +246,6 @@ bool Server::handleDisconnectError(int client_fd, ssize_t bytes_read, size_t i)
     }
     else
     {
-
         std::cerr << "Error: recv returned " 
                   << bytes_read << " on fd" << client_fd << std::endl;
     }
@@ -270,8 +270,8 @@ bool Server::processCompleteRequest(int client_fd, Client* client, size_t i)
     HttpParser& parser = client->getParser();
     const HttpRequest& req = parser.getRequest();
 
-    std::cout << "Method: " << req.getMethod() << std::endl;
-    std::cout << "URI:    " << req.getUri() << std::endl;
+    //std::cout << "Method: " << req.getMethod() << std::endl;
+    //std::cout << "URI:    " << req.getUri() << std::endl;
 
     const ServerConfig& serverCfg = selectServerConfig(client->getServerFd(), req);
     parser.setMaxBodySize(serverCfg.maxBodySize);
@@ -389,28 +389,43 @@ bool Server::handleClientData(size_t i)
     if (client_it == _clients.end())
         return removeClient(i);
 
-    Client* client = _clients[client_fd];
-    size_t consumed = 0;
-    std::string data(buffer, static_cast<size_t>(bytes_read));
+    Client* client = client_it->second;
+    HttpParser& parser = client->getParser();
+
+    const ServerConfig& serverCfg = selectServerConfig(client->getServerFd(), parser.getRequest());
+    parser.setMaxBodySize(serverCfg.maxBodySize);
+
+    std::string remaining(buffer, static_cast<size_t>(bytes_read));
 
     // J'alimente le parseur avec les donnees clients brutes recues
-    HttpParser& parser = client->getParser();
-    HttpParser::ParseResult result = parser.feed(data, consumed);
+    while (!remaining.empty())
+    {
+        size_t consumed = 0;
+        HttpParser::ParseResult result = parser.feed(remaining, consumed);
+        if (consumed > remaining.size())
+            consumed = remaining.size();
+        remaining.erase(0, consumed);
 
-    if (result == HttpParser::PARSE_COMPLETE)
-    {
-        std::cout << "Complete HTTP request received!" << std::endl;
-        return processCompleteRequest(client_fd, client, i);
-    }
-    if (result == HttpParser::PARSE_INCOMPLETE)
-    {
-        std::cout << "Request incomplete, waiting for more data..." << std::endl;
+        if (result == HttpParser::PARSE_COMPLETE)
+        {
+            std::cout << "Complete HTTP request received!" << std::endl;
+            processCompleteRequest(client_fd, client, i);
+            parser.reset();
+            continue;
+        }
+        if (result == HttpParser::PARSE_INCOMPLETE)
+        {
+            std::cout << "Request incomplete, waiting for more data..." << std::endl;
+            return false;
+        }
+        int errCode = parser.getErrorCode();
+        if (errCode == 0)
+            errCode = 400;
+        sendParseErrorResponse(client_fd, errCode, i);
+        parser.reset();
         return false;
     }
-    int errCode = parser.getErrorCode();
-    if (errCode == 0)
-        errCode = 400;
-    return sendParseErrorResponse(client_fd, errCode, i);
+    return false;
 }
 
 bool Server::isServerSocket(int fd) const
@@ -425,8 +440,8 @@ bool Server::isServerSocket(int fd) const
 
 void Server::runServer()
 {
-    //while (g_running)
-    while (true)
+    while (g_running)
+    //while (true)
     {
         // Le serveur se met en pause et attend qu'un evenement se produise sur l'un des fds surveilles
         // int poll(struct pollfd *fds, nnfds_t nfds, int timeout)
@@ -435,18 +450,17 @@ void Server::runServer()
             break;
 
         int num_events = poll(&_poll_fds[0], _poll_fds.size(), -1);         // -1: Pas de timeout (on attend indefinitivement qu'il se passe quelque chose)                                                                     // sinon par exemple 2500 2.5 second timeout // if (num_events == 0)                                                                                                                //    std::cout << "Poll timed out!" << std::endl;
-        if (num_events < 0)
+        if (num_events < 0 || !g_running)
             break;
 
         // une fois le serveur reveille par poll, on parcourt tous les fds pour voir lesquels ont une activite (revents)
-        
-        size_t i = 0;
         //while (i < _poll_fds.size() && g_running)
+        size_t i = 0;
         while (i < _poll_fds.size())
         {
             // removed:  sert à savoir si l'elt i vient d'etre efface de _poll_fds
             // pendant le tour de boucle en cours,
-            // afin de decider si on doit incrementer i (i++) ou non
+            // afin de decider si on doit incrementer i (++i) ou non
 
             bool removed = false;                       // removed:  sert à savoir si l'elt i vient d'etre efface de _poll_fds 
                                                         // pendant le tour de boucle en cours, afin de decider si on doit incrementer i (i++) ou non
@@ -462,16 +476,19 @@ void Server::runServer()
                                                          // handleClientData(i) ferme et supprime le client i (_poll_fds.erase(_poll_fds.begin() + i)), 
                                                          // le vecteur se décale 
             }
+
             if (!removed && i < _poll_fds.size() && (_poll_fds[i].revents & POLLOUT))
             {
                 if (!isServerSocket(_poll_fds[i].fd))
                     removed = handleClientWrite(i);
             }
+
             if (!removed && i < _poll_fds.size() && (_poll_fds[i].revents & (POLLERR | POLLHUP | POLLNVAL)))
             {
                 if (!isServerSocket(_poll_fds[i].fd))
                     removed = removeClient(i);
             }
+
             if (!removed)   // rien n'a ete efface, on passe a l'elt suivant
                 ++i;
         }

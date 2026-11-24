@@ -11,11 +11,14 @@
 #include <map>
 #include <cstddef>
 #include <sys/types.h>
+#include <csignal>
 
 
 class Client;
 class ServerConfig;
 class HttpRequest;
+
+extern volatile sig_atomic_t g_running;
 
 class Server
 {
