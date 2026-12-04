@@ -16,6 +16,7 @@
 #include <string>
 #include <map>
 
+// Construire la réponse HTTP
 class HttpResponse
 {
     private:

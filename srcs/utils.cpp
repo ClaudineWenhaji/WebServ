@@ -6,11 +6,12 @@
 /*   By: vnaoussi <vnaoussi@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/16 02:17:31 by vnaoussi          #+#    #+#             */
-/*   Updated: 2026/11/16 02:43:24 by vnaoussi         ###   ########.fr       */
+/*   Updated: 2026/11/26 03:24:16 by vnaoussi         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
 #include <stdexcept>
+#include <cctype>
 #include <limits>
 #include "../includes/utils.hpp"
 
@@ -60,4 +61,15 @@ size_t  strToSize(const std::string& s) {
         throw std::runtime_error("conversion failed: '" + s
                 + "' is too large");
     return (n * multiplier);
+}
+
+std::string toLower(const std::string& str) {
+    std::string result = "";
+    size_t      i = 0;
+
+    while (i < str.size()) {
+        result += std::tolower(static_cast<unsigned char>(str[i]));
+        i++;
+    }
+    return (result);
 }

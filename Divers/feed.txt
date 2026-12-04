@@ -1,0 +1,115 @@
+Il permet de recevoir progressivement une requête HTTP, de l'analyser et de déterminer si elle est complète, incomplète ou invalide.
+
+Elle conserve son état entre les appels, afin de reprendre l'analyse exactement là où elle s'était arrêtée.
+
+La fonction peut retourner trois résultats :
+	PARSE_COMPLETE : la requête HTTP est entièrement analysée.
+	PARSE_INCOMPLETE : il manque encore des données.
+	PARSE_ERROR : la requête est invalide ou une limite a été dépassée.
+
+HttpParser::ParseResult HttpParser::feed(const std::string &data, size_t &consumed)
+	HttpParser::			La fonction appartient à la classe HttpParser.
+	ParseResult			Type du résultat retourné, probablement une énumération.
+	feed()				Fournit de nouvelles données au parseur.
+	const std::string &data		Les octets reçus, sans copie de la chaîne.
+	size_t &consumed		Nombre d'octets effectivement consommés, transmis par référence.
+
+
+_state : Cette variable indique quelle partie de la requête est actuellement analysée.
+	STATE_REQUEST_LINE -> POST /login HTTP/1.1
+	STATE_HEADERS -> Host, Content-Length, etc.
+
+	STATE_BODY -> Corps avec Content-Length
+	ou
+	STATE_CHUNK_SIZE -> lire la taille du prochain chunk
+
+	STATE_TRAILERS -> lecture des en-têtes supplémentaires situés à la fin d'un corps HTTP transmis avec Transfer-Encoding: chunked.
+
+	STATE_CHUNK_DATA : lire les données du chunk.
+	STATE_CHUNK_CRLF : vérifier le \r\n après les données.
+	STATE_TRAILERS : lire les éventuels en-têtes de fin après le chunk 0.
+
+	STATE_COMPLETE -> Requête entièrement reçue
+
+
+À n'importe quelle étape, une erreur peut conduire à STATE_ERROR. Une requête sans corps peut passer directement de HEADERS à COMPLETE.
+Le principal avantage est que le parseur sait toujours ce qu'il attend.
+
+Remarque importante : consumed est un index dans data, mais aussi le compteur du nombre d'octets traités.
+
+if (_state == STATE_BODY || _state == STATE_CHUNK_DATA)
+	Le parseur peut recevoir un corps HTTP de deux façons :
+		1. Avec Content-Length.
+		2. Avec Transfer-Encoding: chunked.
+
+remaining : nombre d'octets restant à recevoir.
+
+available : nombre d'octets encore disponibles dans le morceau reçu.
+
+Chaque chunk possède une taille exprimée en hexadécimal.
+
+Exemple d'une requête HTTP avec trailers
+----------------------------------------
+POST /upload HTTP/1.1
+Host: localhost:8080
+Transfer-Encoding: chunked
+Trailer: X-Checksum
+
+5\r\n
+Hello\r\n
+6\r\n
+ World\r\n
+0\r\n
+X-Checksum: abc123\r\n
+\r\n
+
+
+La fonction readLine() lit progressivement une ligne HTTP.
+	Elle peut rencontrer trois situations :
+		- Ligne invalide ou limite dépassée : erreur.
+		- Ligne incomplète : attendre le prochain recv().
+		- Ligne complète : poursuivre son analyse.
+
+Code	Nom					Signification
+400	Bad Request				Requête mal formée ou invalide
+401	Unauthorized				Authentification nécessaire
+403	Forbidden				Accès à la ressource interdit
+404	Not Found				Ressource introuvable
+405	Method Not Allowed			Méthode HTTP non autorisée
+408	Request Timeout				Délai de réception de la requête dépassé
+409	Conflict				Conflit avec l'état actuel de la ressource
+411	Length Required				Content-Length requis
+413	Content Too Large			Corps de la requête trop volumineux
+414	URI Too Long				URI trop longue
+415	Unsupported Media Type			Format du contenu non accepté
+431	Request Header Fields Too Large		En-têtes trop volumineux
+500	Internal Server Error			Erreur interne du serveur
+501	Not Implemented				Fonctionnalité HTTP non prise en charge
+502	Bad Gateway				Réponse invalide d'un serveur intermédiaire
+503	Service Unavailable			Serveur temporairement indisponible
+504	Gateway Timeout				Délai dépassé pour un serveur intermédiaire
+505	HTTP Version Not Supported		Version HTTP non prise en charge
+
+curl -v --http1.1 http://localhost:8080/index.html
+
+http://localhost:8080/index.html
+
+Si aucun index n'existe :
+- autoindex on : le serveur génère une page HTML contenant la liste des fichiers du répertoire.
+- autoindex off : le serveur renvoie une erreur 403 Forbidden.
+
+
+Requête GET								Résultat
+Fichier existant						200, contenu du fichier
+Répertoire avec un index				200, contenu de l'index
+Répertoire sans index, autoindex on		200, liste des fichiers
+Répertoire sans index, autoindex off	403, ta page personnalisée
+Chemin inexistant						404, ta page personnalisée
+
+curl -i http://localhost:8080/temporaire
+
+curl -iL http://localhost:8080/ancien
+
+Attention, il existe une différence importante :
+- Keep-Alive : le client attend la réponse avant d'envoyer la requête suivante.
+- Pipelining : le client envoie plusieurs requêtes sans attendre les réponses.

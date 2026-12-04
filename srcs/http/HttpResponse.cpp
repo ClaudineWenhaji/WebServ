@@ -45,6 +45,10 @@ std::string HttpResponse::reasonPhrase() const
         case 204: return "No Content";
         case 301: return "Moved Permanently";
         case 302: return "Found";
+        case 303: return "See Other";
+        case 304: return "Not Modified";
+        case 307: return "Temporary Redirect";
+        case 308: return "Permanent Redirect";
         case 400: return "Bad Request";
         case 403: return "Forbidden";
         case 404: return "Not Found";
@@ -55,6 +59,7 @@ std::string HttpResponse::reasonPhrase() const
         case 501: return "Not Implemented";
         case 502: return "Bad Gateway";
         case 503: return "Service Unavailable";
+        case 504: return "Gateway Timeout";
         case 505: return "HTTP Version Not Supported";
         default:  return "Unknown";
     }
@@ -72,7 +77,7 @@ std::string HttpResponse::serialize() const
             response << it->first << ": " << it->second << "\r\n";
     }
 
-    if (_statusCode != 204)
+    if (_statusCode != 204 && _statusCode != 304)
     {
         response << "Content-Length: " << _body.size() << "\r\n";
     }

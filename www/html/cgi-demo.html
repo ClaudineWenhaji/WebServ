@@ -1,0 +1,10 @@
+<!doctype html><html lang="fr"><meta charset="utf-8"><title>Webserv | CGI</title><style>body{font:16px system-ui;background:#f1f5f9;color:#17233b;max-width:900px;margin:40px auto;padding:20px}a,button{display:inline-block;padding:12px;margin:5px;background:#174b80;color:white;border:0;border-radius:6px;text-decoration:none}iframe{width:100%;height:340px;background:white;border:1px solid #aaa}input{padding:10px}</style><h1>Webserv — Démonstration CGI</h1><p>Choisissez un script pour afficher sa réponse dynamique.</p><a href="../cgi-bin/hello.py" target="result">hello.py</a><a href="../cgi-bin/date.py" target="result">date.py</a><a href="../cgi-bin/get.py?nom=Webserv" target="result">get.py</a><a href="../cgi-bin/env.py" target="result">env.py</a><a href="../cgi-bin/cookie.py" target="result">cookie.py</a><a href="../cgi-bin/status.py" target="result">status.py</a><a href="../cgi-bin/error.py" target="result">error.py</a><a href="../cgi-bin/slow.py" target="result">slow.py</a><a href="../cgi-bin/cwd.py" target="result">cwd.py</a><form action="../cgi-bin/post.py" method="post" target="result"><input name="message" value="Bonjour CGI"><button>Tester POST</button></form><p><a href="../cgi-bin/infinite.py" target="result" onclick="return confirm('Tester le timeout sur le serveur local ?')">Tester la boucle infinie</a></p><iframe name="result" title="Réponse CGI"></iframe>
+    <nav>
+            <a href="/">Index</a>
+            <a href="codes_http.html">Codes HTTP</a>
+            <a href="test-methodes.html">Send</a>
+            <a href="gestion_fichiers.html">Gestionnaire</a>
+            <a href="php-demo.html">PHP</a>
+    </nav>
+
+</html>

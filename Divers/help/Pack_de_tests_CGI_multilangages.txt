@@ -1,0 +1,7 @@
+Pack de tests CGI multilangages — Webserv
+Copier les fichiers dans la racine du projet en conservant les chemins.
+Ne pas remplacer le Makefile principal. Compiler : make -f Makefile.cgi
+Configuration /cgi-bin : .py /usr/bin/python3 ; .php /usr/bin/php-cgi ; .sh /bin/bash ; .cgi direct (directives cgi_extension).
+Redemarrer Webserv si la configuration change. Tester : bash test_multicgi.sh
+Les tests utilisent du texte simple et le port 8080 par defaut.
+Garder les sources hors de www, interdire les uploads dans cgi-bin, ne pas exposer les CGI sur un serveur public de test. Configurer aussi le port 8081 pour ne pas servir les binaires et scripts comme fichiers statiques.

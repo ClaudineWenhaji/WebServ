@@ -277,12 +277,6 @@ bool HttpParser::parseContentLength(const std::string &s)
         n = n * 10 + digit;
     }
 
-    if (n > _maxBodySize)
-    {
-        fail(413);
-        return false;
-    }
-
     _contentLength = n;
     _hasContentLength = true;
 
@@ -478,17 +472,17 @@ HttpParser::ParseResult HttpParser::feed(const std::string &data, size_t &consum
             line.swap(_line);
 
             // Ligne vide : fin des headers
-            if (line.empty())
+           if (line.empty())
             {
                 if (!finishHeaders()) // _contentLength ? _chunked ? complete ?
                 {
                     if (_state != STATE_ERROR)
                         fail(400);
+
                     return PARSE_ERROR;
                 }
 
-                if (_state == STATE_COMPLETE)
-                    return PARSE_COMPLETE;
+                return PARSE_HEADERS_COMPLETE;
             }
             else
             {

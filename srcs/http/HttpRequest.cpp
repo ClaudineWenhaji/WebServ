@@ -72,3 +72,8 @@ bool HttpRequest::hasHeader(const std::string &key) const
 {
     return _headers.find(key) != _headers.end();
 }
+
+const std::map<std::string, std::string> &HttpRequest::getHeaders() const
+{
+    return _headers;
+}

@@ -6,7 +6,7 @@
 /*   By: vnaoussi <vnaoussi@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/15 20:10:31 by vnaoussi          #+#    #+#             */
-/*   Updated: 2026/11/16 19:12:45 by vnaoussi         ###   ########.fr       */
+/*   Updated: 2026/11/26 03:52:50 by vnaoussi         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -250,10 +250,10 @@ void    ConfigParser::_directiveServer(ServerConfig& server,
         _require(Token::SEMICOLON);
     } else if (word == "server_name") {
         std::string name = _require(Token::WORD);
-        server.serverNames.push_back(name);
+        server.serverNames.push_back(toLower(name));
         Token   token = _see();
         while (token.type == Token::WORD) {
-            server.serverNames.push_back(token.value);
+            server.serverNames.push_back(toLower(token.value));
             _next();
             token = _see();
         }

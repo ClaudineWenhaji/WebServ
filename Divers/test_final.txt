@@ -1,0 +1,23 @@
+Test n°4 — 200 clients
+siege -b -c 200 -t 30S http://127.0.0.1:8080/
+
+8.9.3 — Test de longue durée
+siege -b -c 200 -t 5M http://127.0.0.1:8080/
+
+8.9.4 — Test de charge CGI
+curl -i http://127.0.0.1:8080/cgi-bin/stress.py
+50 clients :
+siege -b -c 50 -t 30S http://127.0.0.1:8080/cgi-bin/stress.py
+
+Pour vérifier la présence éventuelle de processus zombies après chaque test :
+ps -eo pid,ppid,stat,comm | awk '$3 ~ /^Z/'
+Si rien ne s'affiche, c'est parfait.
+
+8.9.5 — Charge mixte HTTP et CGI
+Terminal 1 — Charge CGI
+siege -b -c 50 -t 60S http://127.0.0.1:8080/cgi-bin/slow.py
+Terminal 2 — Charge HTTP classique
+siege -b -c 100 -t 30S http://127.0.0.1:8080/
+
+8.10 — Vérification avec Valgrind
+python3 tests/test_final.py --valgrind

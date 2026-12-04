@@ -16,33 +16,34 @@
 
 #include "HttpRequest.hpp"
 #include "HttpResponse.hpp"
-#include "ServerConfig.hpp"
-#include "LocationConfig.hpp"
+#include "Router.hpp"
 #include <string>
 
+// Le Router décide (quel fichier, quelle action, quel code).
+// Le HttpHandler exécute cette décision et construit la réponse.
 class HttpHandler
 {
     private:
-        const ServerConfig &_config;
+        const Router &_router;
 
-        const LocationConfig *findLocation(
-            const std::string &path) const;
-
-        HttpResponse directoryListing(const std::string &directory,
+        HttpResponse serveFile(const Router::Result &route) const;
+        HttpResponse directoryListing(const Router::Result &route,
                                       const std::string &uri) const;
+        HttpResponse uploadFile(const HttpRequest &request,
+                                const Router::Result &route) const;
+        HttpResponse deleteFile(const Router::Result &route) const;
+        HttpResponse redirect(const Router::Result &route) const;
 
-        std::string contentType(
-            const std::string &path) const;
-
-		HttpResponse errorResponse(int code) const;
+        std::string contentType(const std::string &path) const;
 
     public:
-        HttpHandler(const ServerConfig &config);
+        HttpHandler(const Router &router);
         ~HttpHandler();
 
-        HttpResponse handleRequest(
-            const HttpRequest &request) const;
+        HttpResponse handle(const HttpRequest &request,
+                            const Router::Result &route) const;
+        HttpResponse errorResponse(const ServerConfig *server, int code,
+                                   const Router::Result *route = NULL) const;
 };
 
 #endif
-

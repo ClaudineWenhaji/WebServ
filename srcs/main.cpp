@@ -54,8 +54,7 @@ int main(int argc, char **argv)
 
          banner();
 
-        std::cout << "Number of block server found : " 
-                  << configs.size() << std::endl;
+        std::cout << "Number of block server found : " << configs.size() << std::endl;
 
         Server server(configs);
         server.runServer();

@@ -6,7 +6,8 @@
 
 class Client;
 
-class ResponseSender 
+// Transmettre la réponse au client
+class ResponseSender
 {
     public:
         ResponseSender() {};

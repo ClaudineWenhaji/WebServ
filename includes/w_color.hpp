@@ -6,7 +6,7 @@
 /*   By: rhorace <rhorace@student.42paris.fr>       +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/17 12:57:01 by rhorace           #+#    #+#             */
-/*   Updated: 2026/11/17 16:09:11 by rhorace          ###   ########.fr       */
+/*   Updated: 2026/12/01 16:37:09 by rhorace          ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -36,5 +36,7 @@
 #define BLINK		"\033[5m"
 
 #define RESET		"\033[0m"
+
+#define BOLD		"\033[1m"
 
 #endif

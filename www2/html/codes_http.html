@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Codes de statut HTTP — Projet Webserv</title>
+  <style>
+    :root { color-scheme: light; --bg:#f4f7fb; --ink:#1e293b; --muted:#475569; --blue:#2563eb; --line:#dbe4ef; }
+    * { box-sizing:border-box; }
+    html { scroll-behavior:smooth; }
+    body { font-family:Arial,Helvetica,sans-serif; background:var(--bg); color:var(--ink); margin:0; line-height:1.65; }
+    .container { max-width:1000px; margin:0 auto; padding:42px 20px 60px; }
+    header { text-align:center; margin-bottom:34px; }
+    h1 { font-size:clamp(32px,5vw,48px); margin:0 0 8px; }
+    .subtitle { color:var(--muted); font-size:17px; max-width:720px; margin:0 auto; }
+    .pill { display:inline-block; background:#e0eaff; color:#1d4ed8; border-radius:99px; padding:5px 14px; font-weight:bold; font-size:13px; margin-bottom:16px; }
+    .families { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); gap:12px; margin:28px 0 38px; }
+    .family { background:#fff; border:1px solid var(--line); border-radius:12px; padding:17px; text-decoration:none; color:inherit; box-shadow:0 3px 12px rgba(30,41,59,.04); }
+    .family strong { display:block; font-size:25px; }
+    .family span { color:var(--muted); font-size:13px; }
+    .family:hover { border-color:#93b4fa; transform:translateY(-2px); }
+    section { margin:36px 0; }
+    h2 { font-size:25px; margin-bottom:8px; }
+    .intro { color:var(--muted); margin-top:0; }
+    .codes { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:14px; }
+    article { background:white; border:1px solid var(--line); border-radius:12px; padding:19px 20px; box-shadow:0 3px 12px rgba(30,41,59,.04); }
+    .code { font-size:28px; font-weight:bold; color:#dc2626; line-height:1.1; }
+    .code.success { color:#15803d; } .code.redirect { color:#7c3aed; } .code.info { color:#2563eb; }
+    h3 { margin:8px 0 6px; font-size:18px; }
+    article p { margin:0; color:var(--muted); font-size:14px; }
+    .example { margin-top:11px; padding:9px 11px; background:#f1f5f9; border-radius:7px; font-size:13px; color:#334155; }
+    .note { background:#eaf2ff; border-left:4px solid var(--blue); padding:17px 20px; border-radius:8px; color:#1e3a8a; margin-top:28px; }
+    .actions { text-align:center; margin-top:38px; }
+    .button { display:inline-block; background:#2563eb; color:white; padding:12px 24px; text-decoration:none; border-radius:8px; font-weight:bold; }
+    .button:hover { background:#1d4ed8; }
+    footer { text-align:center; margin-top:60px; color:#64748b; font-size:14px; }
+    @media print { body { background:white; } .container { max-width:none; padding:0; } article,.family { box-shadow:none; break-inside:avoid; } .actions { display:none; } }
+  </style>
+</head>
+<body>
+  <main class="container">
+    <header>
+      <span class="pill">Documentation HTTP / Webserv</span>
+      <h1>Les codes de statut HTTP</h1>
+      <p class="subtitle">Comprendre les réponses d'un serveur web : leur signification et les situations dans lesquelles elles apparaissent.</p>
+    </header>
+
+    <nav class="families" aria-label="Familles de codes HTTP">
+      <a class="family" href="#information"><strong>1xx</strong><span>Informations</span></a>
+      <a class="family" href="#succes"><strong>2xx</strong><span>Succès</span></a>
+      <a class="family" href="#redirections"><strong>3xx</strong><span>Redirections</span></a>
+      <a class="family" href="#client"><strong>4xx</strong><span>Erreurs du client</span></a>
+      <a class="family" href="#serveur"><strong>5xx</strong><span>Erreurs du serveur</span></a>
+    </nav>
+
+    <section id="information">
+      <h2>1xx — Réponses informatives</h2>
+      <p class="intro">La requête est en cours de traitement. Ces réponses ne sont pas des erreurs.</p>
+      <div class="codes">
+        <article><div class="code info">100</div><h3>Continue</h3><p>Le client peut poursuivre l'envoi de sa requête, notamment de son corps.</p></article>
+        <article><div class="code info">101</div><h3>Switching Protocols</h3><p>Le serveur accepte un changement de protocole demandé par le client.</p></article>
+      </div>
+    </section>
+
+    <section id="succes">
+      <h2>2xx — Requêtes réussies</h2>
+      <p class="intro">Le serveur a reçu et traité correctement la requête.</p>
+      <div class="codes">
+        <article><div class="code success">200</div><h3>OK</h3><p>La requête a réussi et une réponse est renvoyée.</p><div class="example">Exemple : GET /index.html retourne la page HTML.</div></article>
+        <article><div class="code success">201</div><h3>Created</h3><p>Une nouvelle ressource a été créée.</p><div class="example">Exemple : POST crée un fichier dans /upload.</div></article>
+        <article><div class="code success">202</div><h3>Accepted</h3><p>La requête a été acceptée, mais son traitement n'est pas terminé.</p></article>
+        <article><div class="code success">204</div><h3>No Content</h3><p>La requête a réussi, sans contenu à renvoyer dans le corps de la réponse.</p><div class="example">Exemple : DELETE supprime un fichier.</div></article>
+        <article><div class="code success">206</div><h3>Partial Content</h3><p>Le serveur renvoie une partie de la ressource, à la suite d'une requête avec plage d'octets.</p></article>
+      </div>
+    </section>
+
+    <section id="redirections">
+      <h2>3xx — Redirections</h2>
+      <p class="intro">Le client doit généralement consulter une autre adresse ou utiliser une réponse en cache.</p>
+      <div class="codes">
+        <article><div class="code redirect">301</div><h3>Moved Permanently</h3><p>La ressource a changé d'adresse de manière permanente.</p><div class="example">Exemple : /ancien → /nouveau.</div></article>
+        <article><div class="code redirect">302</div><h3>Found</h3><p>La ressource est temporairement accessible à une autre adresse.</p></article>
+        <article><div class="code redirect">303</div><h3>See Other</h3><p>Le client est invité à effectuer une requête GET vers une autre adresse.</p></article>
+        <article><div class="code redirect">304</div><h3>Not Modified</h3><p>La version déjà en cache reste valable ; aucun nouveau corps de ressource n'est envoyé.</p></article>
+        <article><div class="code redirect">307</div><h3>Temporary Redirect</h3><p>Redirection temporaire qui conserve la méthode HTTP d'origine.</p></article>
+        <article><div class="code redirect">308</div><h3>Permanent Redirect</h3><p>Redirection permanente qui conserve la méthode HTTP d'origine.</p></article>
+      </div>
+    </section>
+
+    <section id="client">
+      <h2>4xx — Erreurs côté client</h2>
+      <p class="intro">La requête ne peut pas être satisfaite, souvent à cause de sa syntaxe, de ses permissions ou de la ressource demandée.</p>
+      <div class="codes">
+        <article><div class="code">400</div><h3>Bad Request</h3><p>La requête est incorrecte ou mal formée.</p><div class="example">Exemple : ligne de requête HTTP invalide.</div></article>
+        <article><div class="code">401</div><h3>Unauthorized</h3><p>Une authentification valide est nécessaire pour accéder à la ressource.</p></article>
+        <article><div class="code">403</div><h3>Forbidden</h3><p>Le serveur refuse l'accès à la ressource.</p><div class="example">Exemple : dossier sans index et sans affichage de répertoire autorisé.</div></article>
+        <article><div class="code">404</div><h3>Not Found</h3><p>La ressource demandée est introuvable.</p><div class="example">Exemple : GET /inexistant.html.</div></article>
+        <article><div class="code">405</div><h3>Method Not Allowed</h3><p>La méthode HTTP utilisée n'est pas autorisée pour cette ressource.</p><div class="example">Exemple : DELETE dans une location qui autorise seulement GET.</div></article>
+        <article><div class="code">408</div><h3>Request Timeout</h3><p>Le serveur a attendu trop longtemps la réception de la requête.</p></article>
+        <article><div class="code">409</div><h3>Conflict</h3><p>La requête entre en conflit avec l'état actuel de la ressource.</p><div class="example">Exemple : tentative de création d'un fichier qui existe déjà, si l'écrasement est interdit.</div></article>
+        <article><div class="code">410</div><h3>Gone</h3><p>La ressource n'est plus disponible et cette disparition est considérée comme définitive.</p></article>
+        <article><div class="code">411</div><h3>Length Required</h3><p>Le serveur exige une indication de longueur pour le corps de la requête.</p></article>
+        <article><div class="code">413</div><h3>Content Too Large</h3><p>Le corps de la requête dépasse la taille acceptée par le serveur.</p><div class="example">Exemple : POST dépassant client_max_body_size.</div></article>
+        <article><div class="code">414</div><h3>URI Too Long</h3><p>L'adresse demandée est trop longue pour être traitée.</p></article>
+        <article><div class="code">415</div><h3>Unsupported Media Type</h3><p>Le format du contenu envoyé n'est pas pris en charge.</p></article>
+        <article><div class="code">429</div><h3>Too Many Requests</h3><p>Le client a envoyé trop de requêtes dans un délai donné.</p></article>
+        <article><div class="code">431</div><h3>Request Header Fields Too Large</h3><p>Les en-têtes HTTP sont trop volumineux pour être acceptés.</p></article>
+      </div>
+    </section>
+
+    <section id="serveur">
+      <h2>5xx — Erreurs côté serveur</h2>
+      <p class="intro">Le serveur rencontre une difficulté qui l'empêche de satisfaire la requête.</p>
+      <div class="codes">
+        <article><div class="code">500</div><h3>Internal Server Error</h3><p>Une erreur interne inattendue empêche le traitement de la requête.</p><div class="example">Exemple : échec interne lors du traitement d'un fichier ou d'un CGI.</div></article>
+        <article><div class="code">501</div><h3>Not Implemented</h3><p>Le serveur ne prend pas en charge la fonctionnalité nécessaire à la requête.</p><div class="example">Exemple : méthode HTTP inconnue ou non implémentée.</div></article>
+        <article><div class="code">502</div><h3>Bad Gateway</h3><p>Un serveur intermédiaire reçoit une réponse invalide d'un serveur en amont.</p></article>
+        <article><div class="code">503</div><h3>Service Unavailable</h3><p>Le serveur ne peut temporairement pas traiter la requête.</p></article>
+        <article><div class="code">504</div><h3>Gateway Timeout</h3><p>Un serveur intermédiaire n'a pas reçu à temps la réponse attendue d'un serveur en amont.</p></article>
+        <article><div class="code">505</div><h3>HTTP Version Not Supported</h3><p>La version du protocole HTTP utilisée n'est pas prise en charge.</p><div class="example">Exemple : version HTTP non reconnue par le parser.</div></article>
+      </div>
+    </section>
+
+    <aside class="note"><strong>À retenir pour Webserv :</strong> un code <strong>403</strong> signifie que l'accès est refusé ; un code <strong>404</strong> signifie que la ressource n'a pas été trouvée. Un code <strong>204</strong> indique une réussite sans corps de réponse. Cette page présente les codes les plus utiles, pas la liste exhaustive de tous les statuts HTTP.</aside>
+
+    <div class="actions"><a class="button" href="accueil.html">Aller à l'accueil</a></div>
+    <footer>Projet Webserv - École 42</footer>
+  </main>
+</body>
+</html>

@@ -29,6 +29,12 @@ fclean: clean
 
 re: fclean all
 
+test: $(NAME)
+	@./tests/run_tests.sh
+
+test-valgrind: $(NAME)
+	@VALGRIND=1 ./tests/run_tests.sh
+
 -include $(DEPS)
 
-.PHONY: all clean fclean re
+.PHONY: all clean fclean re test test-valgrind

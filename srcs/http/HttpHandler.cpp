@@ -1,18 +1,18 @@
 
-#include "HttpHandler.hpp"
+#include "../../includes/HttpHandler.hpp"
 #include <fstream>
 #include <sstream>
 #include <cerrno>
 #include <cstdio>
-#include <algorithm>
+#include <ctime>
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <dirent.h>
 #include <cctype>
 
-HttpHandler::HttpHandler(const ServerConfig &config)
-    : _config(config)
+HttpHandler::HttpHandler(const Router &router)
+    : _router(router)
 {
 }
 
@@ -20,39 +20,45 @@ HttpHandler::~HttpHandler()
 {
 }
 
-const LocationConfig *HttpHandler::findLocation(
-    const std::string &path) const
+// Point d'entrée : exécute la décision prise par le Router.
+HttpResponse HttpHandler::handle(const HttpRequest &request, const Router::Result &route) const
 {
-    const LocationConfig *best = NULL;
-
-    for (size_t i = 0; i < _config.locations.size(); i++)
+    switch (route.action)
     {
-        const LocationConfig &loc = _config.locations[i];
-        const std::string &prefix = loc.path;
-
-        if (path.compare(0, prefix.size(), prefix) != 0)
-            continue;
-
-        if (prefix != "/" && path.size() > prefix.size()
-            && path[prefix.size()] != '/')
-            continue;
-
-        if (!best || prefix.size() > best->path.size())
-            best = &loc;
+        case Router::STATICFILE:
+            return serveFile(route);
+        case Router::AUTOINDEX:
+        {
+            std::string uri = request.getUri();
+            size_t query = uri.find('?');
+            if (query != std::string::npos)
+                uri.erase(query);
+            return directoryListing(route, uri);
+        }
+        case Router::UPLOAD:
+            return uploadFile(request, route);
+        case Router::ACT_DELETE:
+            return deleteFile(route);
+        case Router::REDIRECTION:
+            return redirect(route);
+        case Router::CGI:
+            return errorResponse(route.server, 501, &route);
+        case Router::ACT_ERROR: // EUH ???
+        default:
+            return errorResponse(route.server, route.statusCode, &route);
     }
-
-    return best;
 }
 
-std::string HttpHandler::contentType(
-    const std::string &path) const
+std::string HttpHandler::contentType(const std::string &path) const
 {
     size_t pos = path.rfind('.');
 
-    if (pos == std::string::npos)
+    if (pos == std::string::npos || path.find('/', pos) != std::string::npos)
         return "application/octet-stream";
 
     std::string ext = path.substr(pos);
+    for (size_t i = 0; i < ext.size(); ++i)
+        ext[i] = std::tolower(static_cast<unsigned char>(ext[i]));
 
     if (ext == ".html" || ext == ".htm")
         return "text/html";
@@ -60,65 +66,101 @@ std::string HttpHandler::contentType(
         return "text/css";
     if (ext == ".js")
         return "application/javascript";
+    if (ext == ".json")
+        return "application/json";
     if (ext == ".png")
         return "image/png";
     if (ext == ".jpg" || ext == ".jpeg")
         return "image/jpeg";
+    if (ext == ".gif")
+        return "image/gif";
+    if (ext == ".svg")
+        return "image/svg+xml";
     if (ext == ".ico")
         return "image/x-icon";
+    if (ext == ".pdf")
+        return "application/pdf";
     if (ext == ".txt")
         return "text/plain";
 
     return "application/octet-stream";
 }
 
-HttpResponse HttpHandler::errorResponse(int code) const
+static std::string methodsToString(const std::vector<LocationConfig::Method> &methods)
+{
+    std::string allow;
+
+    for (size_t i = 0; i < methods.size(); ++i)
+    {
+        if (!allow.empty())
+            allow += ", ";
+        if (methods[i] == LocationConfig::GET)
+            allow += "GET";
+        else if (methods[i] == LocationConfig::POST)
+            allow += "POST";
+        else if (methods[i] == LocationConfig::DELETE_)
+            allow += "DELETE";
+    }
+    return allow;
+}
+
+// Réponse d'erreur : page error_page du server si elle existe,
+// sinon une page HTML minimale. Ajoute Allow sur un 405.
+HttpResponse HttpHandler::errorResponse(const ServerConfig *server, int code, const Router::Result *route) const
 {
     HttpResponse response;
     response.setStatusCode(code);
 
-    std::map<int, std::string>::const_iterator it =
-        _config.errorPages.find(code);
+    if (code == 405 && route && !route->allowMethods.empty())
+        response.setHeader("Allow", methodsToString(route->allowMethods));
 
-    if (it == _config.errorPages.end())
-        return response;
+    std::string path;
+    if (server)
+        path = _router.errorPagePath(*server, code);
 
-    std::string filename = _config.root;
-
-    if (filename.empty())
+    if (!path.empty())
     {
-        const LocationConfig *loc = findLocation("/");
+        std::ifstream file(path.c_str(), std::ios::binary);
+        std::ostringstream buffer;
 
-        if (loc)
-            filename = loc->root;
+        buffer << file.rdbuf();
+        if (file && !file.bad())
+        {
+            response.setHeader("Content-Type", "text/html");
+            response.setBody(buffer.str());
+            return response;
+        }
     }
 
-    if (filename.empty())
-        return response;
+    std::ostringstream body;
+    body << "<!DOCTYPE html><html><head><title>"   << code
+         << "</title></head><body><h1>HTTP Error " << code
+         << "</h1></body></html>";
+    response.setHeader("Content-Type", "text/html");
+    response.setBody(body.str());
+    return response;
+}
 
-    if (filename[filename.size() - 1] == '/' &&
-        !it->second.empty() && it->second[0] == '/')
-        filename.erase(filename.size() - 1);
-
-    filename += it->second;
-
-    std::ifstream file(filename.c_str(), std::ios::binary);
+HttpResponse HttpHandler::serveFile(const Router::Result &route) const
+{
+    std::ifstream file(route.filePath.c_str(), std::ios::binary);
 
     if (!file)
-        return response;
+        return errorResponse(route.server, 403);
 
     std::ostringstream buffer;
     buffer << file.rdbuf();
 
     if (file.bad())
-        return response;
+        return errorResponse(route.server, 500);
 
+    HttpResponse response;
+    response.setStatusCode(200);
     response.setBody(buffer.str());
-    response.setHeader("Content-Type", "text/html");
+    response.setHeader("Content-Type", contentType(route.filePath));
 
     return response;
 }
-
 
 static std::string escapeHtml(const std::string &value)
 {
@@ -156,12 +198,12 @@ static std::string encodeUrlComponent(const std::string &value)
     return result;
 }
 
-HttpResponse HttpHandler::directoryListing(const std::string &directory,
-                                            const std::string &uri) const
+HttpResponse HttpHandler::directoryListing(const Router::Result &route, const std::string &uri) const
 {
+    const std::string &directory = route.filePath;
     DIR *dir = opendir(directory.c_str());
     if (!dir)
-        return errorResponse(errno == EACCES ? 403 : 500);
+        return errorResponse(route.server, errno == EACCES ? 403 : 500);
 
     std::ostringstream html;
     html << "<!DOCTYPE html><html lang=\"fr\"><head>"
@@ -204,213 +246,303 @@ HttpResponse HttpHandler::directoryListing(const std::string &directory,
     return response;
 }
 
-HttpResponse HttpHandler::handleRequest(
-    const HttpRequest &request) const
+// Nom du fichier à créer : dernier segment de l'URI s'il désigne un nom,
+// sinon un nom généré (POST sur le dossier lui-même).
+static std::string uploadName(const std::string &filePath)
 {
-    std::string method = request.getMethod();
-    std::string path = request.getUri();
-
-    size_t query = path.find('?');
-    if (query != std::string::npos)
-        path.erase(query);
-
-    if (path.empty() || path[0] != '/')
-        return errorResponse(400);
-
-    // Protection provisoire des chemins
-    if (path.find('%') != std::string::npos ||
-        path.find('\\') != std::string::npos ||
-        path.find("//") != std::string::npos ||
-        path == "/.." ||
-        path.find("/../") != std::string::npos ||
-        path.find("/./") != std::string::npos ||
-        (path.size() >= 3 &&
-         path.substr(path.size() - 3) == "/..") ||
-        (path.size() >= 2 &&
-         path.substr(path.size() - 2) == "/."))
-        return errorResponse(403);
-
-    const LocationConfig *loc = findLocation(path);
-
-    if (!loc)
-        return errorResponse(404);
-
-    // Redirection HTTP
-    if (loc->redirect.first >= 300 &&
-        loc->redirect.first <= 399 &&
-        !loc->redirect.second.empty())
-    {
-        HttpResponse response;
-
-        response.setStatusCode(loc->redirect.first);
-        response.setHeader("Location", loc->redirect.second);
-
-        return response;
-    }
-
-    LocationConfig::Method requested =
-        LocationConfig::convertStrToMethod(method);
-
-    if (requested == LocationConfig::NONE)
-        return errorResponse(501);
-
-    if (std::find(loc->allowMethods.begin(),
-                  loc->allowMethods.end(), requested)
-        == loc->allowMethods.end())
-    {
-        HttpResponse response = errorResponse(405);
-        std::string allow;
-
-        for (size_t i = 0; i < loc->allowMethods.size(); i++)
-        {
-            if (!allow.empty())
-                allow += ", ";
-
-            if (loc->allowMethods[i] == LocationConfig::GET)
-                allow += "GET";
-            else if (loc->allowMethods[i] == LocationConfig::POST)
-                allow += "POST";
-            else if (loc->allowMethods[i] == LocationConfig::DELETE_)
-                allow += "DELETE";
-        }
-
-        response.setHeader("Allow", allow);
-        return response;
-    }
-
-    // La racine de la location remplace son prefixe URL.
-    std::string relative = path.substr(loc->path.size());
-    std::string root = loc->root;
-
-    if (root.empty())
-        root = _config.root;
-
-    if (root.empty())
-        return errorResponse(500);
-
-    if (root[root.size() - 1] == '/')
-        root.erase(root.size() - 1);
-
-    if (!relative.empty() && relative[0] != '/')
-        relative = "/" + relative;
-
-    std::string filename = root + relative;
-
-    if (method == "DELETE")
-    {
-        struct stat info;
-
-        if (lstat(filename.c_str(), &info) != 0)
-            return errorResponse(errno == ENOENT ? 404 : 403);
-
-        if (!S_ISREG(info.st_mode))
-            return errorResponse(403);
-
-        if (std::remove(filename.c_str()) != 0)
-            return errorResponse(403);
-
-        return errorResponse(204);
-    }
-
-    if (method == "POST")
-    {
-        if (relative.empty() || relative == "/")
-            return errorResponse(403);
-
-        int fd = open(filename.c_str(),
-                      O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW,
-                      0644);
-
-        if (fd < 0)
-        {
-            if (errno == EEXIST)
-                return errorResponse(409);
-            if (errno == ENOENT)
-                return errorResponse(404);
-            return errorResponse(403);
-        }
-
-        const std::string &body = request.getBody();
-        size_t written = 0;
-        bool failed = false;
-
-        while (written < body.size())
-        {
-            ssize_t count = write(fd, body.data() + written,
-                                  body.size() - written);
-
-            if (count < 0 && errno == EINTR)
-                continue;
-
-            if (count <= 0)
-            {
-                failed = true;
-                break;
-            }
-
-            written += static_cast<size_t>(count);
-        }
-
-        if (close(fd) != 0)
-            failed = true;
-
-        if (failed)
-        {
-            std::remove(filename.c_str());
-            return errorResponse(500);
-        }
-
-        return errorResponse(201);
-    }
-
-    // GET : fichier ordinaire ou repertoire
     struct stat info;
-    if (stat(filename.c_str(), &info) != 0)
-        return errorResponse(errno == ENOENT ? 404 : 403);
+    std::string name;
+    size_t slash = filePath.find_last_of('/');
 
-    if (S_ISDIR(info.st_mode))
+    if (slash == std::string::npos)
+        name = filePath;
+    else
+        name = filePath.substr(slash + 1);
+
+    if (name.empty() || name == "." || name == ".." || (stat(filePath.c_str(), &info) == 0 && S_ISDIR(info.st_mode)))
     {
-        bool found = false;
-        for (size_t i = 0; i < loc->index.size(); ++i)
+        static unsigned long counter = 0;
+        std::ostringstream generated;
+        generated << "upload_" << std::time(NULL) << "_" << counter++;
+        name = generated.str();
+    }
+    return name;
+}
+
+// empêcher de sortir du dossier d'upload
+static bool validUploadName(const std::string &name)
+{
+    if (name.empty() || name == "." || name == "..")
+        return false;
+
+    for (size_t i = 0; i < name.size(); ++i)
+    {
+        unsigned char c = static_cast<unsigned char>(name[i]);
+
+        if (c == '/' || c == '\\' || c < 32 || c == 127)
+            return false;
+    }
+
+    return true;
+}
+
+// supprimer les espaces et les tabulations situés aux extrémités d'une chaîne
+static std::string trimMultipart(const std::string &value)
+{
+    size_t start = value.find_first_not_of(" \t");
+
+    if (start == std::string::npos)
+        return "";
+
+    size_t end = value.find_last_not_of(" \t");
+
+    return value.substr(start, end - start + 1);
+}
+
+// extraire un paramètre présent dans un en-tête,  boundary ou filename.
+static std::string getMultipartParameter(const std::string &header, const std::string &key)
+{
+    size_t pos = header.find(';');
+
+    while (pos != std::string::npos)
+    {
+        ++pos;
+
+        size_t end = pos;
+        bool quoted = false;
+
+        while (end < header.size())
         {
-            std::string candidate = filename + "/" + loc->index[i];
-            struct stat indexInfo;
-            if (stat(candidate.c_str(), &indexInfo) != 0)
-                continue;
-            if (!S_ISREG(indexInfo.st_mode))
-                continue;
-            std::ifstream indexFile(candidate.c_str(), std::ios::binary);
-            if (!indexFile)
-                continue;
-            filename = candidate;
+            if (header[end] == '"')
+                quoted = !quoted;
+
+            if (header[end] == ';' && !quoted)
+                break;
+
+            ++end;
+        }
+
+        if (quoted)
+            return "";
+
+        std::string parameter = trimMultipart(header.substr(pos, end - pos));
+
+        size_t equal = parameter.find('=');
+
+        if (equal != std::string::npos)
+        {
+            std::string name = trimMultipart(parameter.substr(0, equal));
+
+            if (name == key)
+            {
+                std::string value = trimMultipart(parameter.substr(equal + 1));
+
+                if (value.size() >= 2 && value[0] == '"' && value[value.size() - 1] == '"')
+                    value = value.substr(1, value.size() - 2);
+
+                return value;
+            }
+        }
+
+        if (end == header.size())
+            break;
+
+        pos = end;
+    }
+
+    return "";
+}
+
+// Récupérer la boundary depuis le header Content-Type.
+// Extraire le nom du fichier depuis Content-Disposition.
+// Extraire uniquement les données binaires du fichier.
+static bool parseMultipart(const HttpRequest &request, std::string &filename, std::string &content)
+{
+    std::string boundary = getMultipartParameter(request.getHeader("content-type"), "boundary");
+
+    if (boundary.empty() || boundary.size() > 70 || boundary.find_first_of("\r\n") != std::string::npos || boundary.find('\0') != std::string::npos)
+        return false;
+
+    const std::string &body = request.getBody();
+    std::string delimiter = "--" + boundary;
+    std::string separator = "\r\n" + delimiter;
+
+    if (body.compare(0, delimiter.size() + 2, delimiter + "\r\n") != 0)
+        return false;
+
+    size_t position = delimiter.size() + 2;
+    bool found = false;
+
+    while (position < body.size())
+    {
+        size_t headersEnd = body.find("\r\n\r\n", position);
+
+        if (headersEnd == std::string::npos)
+            return false;
+
+        std::string headers = body.substr(position, headersEnd - position);
+
+        std::istringstream stream(headers);
+        std::string line;
+        std::string name;
+
+        while (std::getline(stream, line))
+        {
+            if (!line.empty() && line[line.size() - 1] == '\r')
+                line.erase(line.size() - 1);
+
+            size_t colon = line.find(':');
+
+            if (colon == std::string::npos)
+                return false;
+
+            std::string key = trimMultipart(line.substr(0, colon));
+
+            for (size_t i = 0; i < key.size(); ++i)
+                key[i] = std::tolower(static_cast<unsigned char>(key[i]));
+
+            if (key == "content-disposition")
+                name = getMultipartParameter(line.substr(colon + 1), "filename");
+        }
+
+        size_t contentStart = headersEnd + 4;
+        size_t contentEnd = body.find(separator, contentStart);
+
+        while (contentEnd != std::string::npos)
+        {
+            size_t next = contentEnd + separator.size();
+
+            if (body.compare(next, 2, "\r\n") == 0
+                || (body.compare(next, 2, "--") == 0 && (next + 2 == body.size()
+                || body.compare(next + 2, 2, "\r\n") == 0)))
+                break;
+
+            contentEnd = body.find(separator, contentEnd + 1);
+        }
+
+        if (contentEnd == std::string::npos)
+            return false;
+
+        if (!name.empty())
+        {
+            if (found || !validUploadName(name))
+                return false;
+
+            filename = name;
+            content = body.substr(contentStart, contentEnd - contentStart);
+
             found = true;
+        }
+
+        position = contentEnd + separator.size();
+
+        if (body.compare(position, 2, "--") == 0)
+            return found;
+
+        position += 2;
+    }
+
+    return false;
+}
+
+// Écrit le body brut dans upload_dir.
+HttpResponse HttpHandler::uploadFile(const HttpRequest &request, const Router::Result &route) const
+{
+    std::string name;
+    std::string multipartContent;
+
+    const std::string *body = &request.getBody();
+
+    std::string type = request.getHeader("content-type");
+
+    size_t semicolon = type.find(';');
+    type = trimMultipart(type.substr(0, semicolon));
+
+    for (size_t i = 0; i < type.size(); ++i)
+        type[i] = std::tolower(static_cast<unsigned char>(type[i]));
+
+    if (type == "multipart/form-data")
+    {
+        if (!parseMultipart(request, name, multipartContent))
+            return errorResponse(route.server, 400);
+
+        body = &multipartContent;
+    }
+    else
+        name = uploadName(route.filePath);
+
+    std::string filename = route.uploadDir;
+
+    if (filename.empty() || filename[filename.size() - 1] != '/')
+        filename += "/";
+    filename += name;
+
+    int fd = open(filename.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0644);
+
+    if (fd < 0)
+    {
+        if (errno == EEXIST)
+            return errorResponse(route.server, 409);
+        if (errno == EACCES)
+            return errorResponse(route.server, 403);
+        return errorResponse(route.server, 500);
+    }
+
+    size_t written = 0;
+    bool failed = false;
+
+    while (written < body->size())
+    {
+        ssize_t count = write(fd, body->data() + written, body->size() - written);
+
+        if (count < 0 && errno == EINTR)
+            continue;
+
+        if (count <= 0)
+        {
+            failed = true;
             break;
         }
-        if (!found)
-        {
-            if (loc->autoIndex)
-                return directoryListing(filename, path);
-            return errorResponse(403);
-        }
+
+        written += static_cast<size_t>(count);
     }
-    else if (!S_ISREG(info.st_mode))
-        return errorResponse(403);
 
-    std::ifstream file(filename.c_str(), std::ios::binary);
+    if (close(fd) != 0)
+        failed = true;
 
-    if (!file)
-        return errorResponse(403);
-
-    std::ostringstream buffer;
-    buffer << file.rdbuf();
-
-    if (file.bad())
-        return errorResponse(500);
+    if (failed)
+    {
+        std::remove(filename.c_str());
+        return errorResponse(route.server, 500);
+    }
 
     HttpResponse response;
-    response.setStatusCode(200);
-    response.setBody(buffer.str());
-    response.setHeader("Content-Type", contentType(filename));
+    response.setStatusCode(201);
+    response.setHeader("Content-Type", "text/html");
+    response.setBody("<!DOCTYPE html><html><body><h1>201 Created</h1><p>"
+                     + escapeHtml(name) + "</p></body></html>");
+    return response;
+}
 
+HttpResponse HttpHandler::deleteFile(const Router::Result &route) const
+{
+    if (std::remove(route.filePath.c_str()) != 0)
+        return errorResponse(route.server, errno == ENOENT ? 404 : 403);
+
+    HttpResponse response;
+    response.setStatusCode(204);
+    return response;
+}
+
+HttpResponse HttpHandler::redirect(const Router::Result &route) const
+{
+    HttpResponse response;
+
+    response.setStatusCode(route.statusCode);
+    response.setHeader("Location", route.redirUrl);
+    response.setHeader("Content-Type", "text/html");
+    response.setBody("<!DOCTYPE html><html><body><a href=\""
+                     + escapeHtml(route.redirUrl) + "\">"
+                     + escapeHtml(route.redirUrl) + "</a></body></html>");
     return response;
 }

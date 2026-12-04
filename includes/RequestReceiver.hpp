@@ -1,32 +1,40 @@
 #ifndef REQUESTRECEIVER_HPP
 # define REQUESTRECEIVER_HPP
 
+#define bufferSize 4096
+
 #include <poll.h>
 #include <map>
 #include <string>
-#include <vector>
+#include <utility>
 #include "HttpRequest.hpp"
-#include "ServerConfig.hpp"
+#include "Router.hpp"
 #include "ResponseSender.hpp"
 
 class Client;
 
-class RequestReceiver 
+// Orienter la requête vers le traitement approprié
+class RequestReceiver
 {
     public:
-        RequestReceiver(const std::vector<ServerConfig> &configs,
-                        const std::map<int, std::vector<ServerConfig> > &listenMap);
+        RequestReceiver(const Router &router,
+                const std::map<int, std::pair<std::string, int> > &fdToEndpoint);
         ~RequestReceiver() {};
 
         bool receiveAndProcess(struct pollfd &pfd, Client &client, ResponseSender &sender);
 
     private:
-        const std::vector<ServerConfig> &_configs;
-        const std::map<int, std::vector<ServerConfig> > &_listenToConfigs;
+        const Router                                        &_router;
+        const std::map<int, std::pair<std::string, int> >   &_fdToEndpoint;
 
-        const ServerConfig &selectServerConfig(int server_fd, const HttpRequest &req) const;
-        void processCompleteRequest(struct pollfd &pfd, Client &client, ResponseSender &sender);
-        void sendParseErrorResponse(struct pollfd &pfd, Client &client, int error_code, ResponseSender &sender);
+        Router::MiniRequest _buildMiniRequest(const Client &client,
+                const HttpRequest &req) const;
+        bool    _onHeadersComplete(struct pollfd &pfd, Client &client,
+                ResponseSender &sender);
+        void    processCompleteRequest(struct pollfd &pfd, Client &client,
+                ResponseSender &sender);
+        void    sendParseErrorResponse(struct pollfd &pfd, Client &client,
+                int error_code, ResponseSender &sender);
 };
 
 #endif

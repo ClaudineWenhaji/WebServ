@@ -17,10 +17,16 @@
 #include <cstddef>
 #include <string>
 
+// Parser la requête HTTP
 class HttpParser
 {
     public:
-        enum ParseResult { PARSE_INCOMPLETE, PARSE_COMPLETE, PARSE_ERROR };
+        enum ParseResult {
+            PARSE_INCOMPLETE, // Il manque des données
+            PARSE_COMPLETE, // La requête est complète
+            PARSE_ERROR, // La requête contient une erreur
+            PARSE_HEADERS_COMPLETE // Les headers sont terminés, le serveur doit sélectionner sa configuration
+        };
         enum State {
             STATE_REQUEST_LINE, STATE_HEADERS, STATE_BODY,
             STATE_CHUNK_SIZE, STATE_CHUNK_DATA, STATE_CHUNK_CRLF,
