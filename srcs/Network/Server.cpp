@@ -14,13 +14,11 @@
 #include <csignal>
 #include <set>
 
-#include "HttpHandler.hpp"
-#include "HttpResponse.hpp"
-
 extern volatile sig_atomic_t g_running;
 
 Server::Server(const std::vector<ServerConfig> &configs)
-    : _configs(configs), _router(_configs),
+    : _configs(configs), _router(_configs), 
+    _cgiManager(_poll_fds, _clients, _router, _sender),
       _receiver(_router, _fdToEndpoint), _sender()
 {
     if (_configs.empty())
@@ -191,7 +189,7 @@ bool Server::removeClient(size_t i)
     std::map<int, Client*>::iterator it = _clients.find(client_fd);
     if (it != _clients.end())
     {
-        detachClientCgi(*(it->second));
+        _cgiManager.detachClientCgi(*(it->second));
 
         delete it->second;
 
@@ -227,6 +225,21 @@ void Server::checkClientTimeouts(time_t now, int timeoutSec)
     }
 }
 
+
+void Server::compactPollFds()
+{
+    size_t i = 0;
+
+    while (i < _poll_fds.size())
+    {
+        if (_poll_fds[i].fd == -1)
+            _poll_fds.erase(_poll_fds.begin() + i);
+        else
+            ++i;
+    }
+}
+
+
 void Server::runServer()
 {   
     while (g_running)
@@ -243,11 +256,7 @@ void Server::runServer()
             break;
 
         if (num_events < 0)
-        {
-            if (errno == EINTR)
-                continue;
             break;
-        }
 
         // une fois le serveur reveille par poll, on parcourt tous les fds pour voir lesquels ont une activite (revents)
 
@@ -260,11 +269,11 @@ void Server::runServer()
                 continue;
             }
 
-            if (isCgiFd(_poll_fds[i].fd))
+            if (_cgiManager.isCgiFd(_poll_fds[i].fd))
             {
                 if (_poll_fds[i].revents != 0)
                 {
-                    handleCgiEvent(
+                    _cgiManager.handleCgiEvent(
                         _poll_fds[i].fd,
                         _poll_fds[i].revents);
                 }
@@ -300,7 +309,7 @@ void Server::runServer()
                         }
                         else if (client->hasCgi())
                         {
-                            registerClientCgi(*client);
+                            _cgiManager.registerClientCgi(*client);
                         }
                     }
                 }
@@ -328,8 +337,8 @@ void Server::runServer()
             if (!removed)   // rien n'a ete efface, on passe a l'elt suivant
                 ++i;
         }
-        checkCgiProcesses();
-        checkOrphanCgis();
+        _cgiManager.checkCgiProcesses();
+        _cgiManager.checkOrphanCgis();
         compactPollFds();
         checkClientTimeouts(std::time(NULL), CLIENT_TIMEOUT_SEC);
     }
@@ -350,278 +359,7 @@ Server::~Server()
     }
 
     _clients.clear();
-
-    for (size_t i = 0; i < _orphanCgis.size(); ++i)
-    {
-        delete _orphanCgis[i];
-    }
-
-    _orphanCgis.clear();
-    _cgiFds.clear();
+    _cgiManager.cleanupAll();
     _poll_fds.clear();
-}
-
-// déterminer si un descripteur appartient à un CGI
-bool Server::isCgiFd(int fd) const
-{
-    return _cgiFds.find(fd) != _cgiFds.end();
-}
-
-void Server::registerCgiFd(int fd, int clientFd, short events)
-{
-    if (fd < 0 || isCgiFd(fd))
-        return;
-
-    struct pollfd cgi_poll;
-
-    cgi_poll.fd = fd;
-    cgi_poll.events = events;
-    cgi_poll.revents = 0;
-
-    _poll_fds.push_back(cgi_poll);
-    _cgiFds[fd] = clientFd;
-}
-
-void Server::unregisterCgiFd(int fd)
-{
-    _cgiFds.erase(fd);
-
-    for (size_t i = 0; i < _poll_fds.size(); ++i)
-    {
-        if (_poll_fds[i].fd == fd)
-        {
-            _poll_fds[i].fd = -1;
-            _poll_fds[i].events = 0;
-            _poll_fds[i].revents = 0;
-            return;
-        }
-    }
-}
-
-Client *Server::getCgiClient(int fd) const
-{
-    std::map<int, int>::const_iterator cgiIt =
-        _cgiFds.find(fd);
-
-    if (cgiIt == _cgiFds.end())
-        return NULL;
-
-    std::map<int, Client*>::const_iterator clientIt =
-        _clients.find(cgiIt->second);
-
-    if (clientIt == _clients.end())
-        return NULL;
-
-    return clientIt->second;
-}
-
-//Traiter les évènements CGI
-void Server::handleCgiEvent(int fd, short revents)
-{
-    Client *client = getCgiClient(fd);
-
-    if (client == NULL || !client->hasCgi())
-    {
-        unregisterCgiFd(fd);
-        return;
-    }
-
-    CgiHandler *cgi = client->getCgi();
-
-    int inputFd = cgi->getInputFd();
-    int outputFd = cgi->getOutputFd();
-
-    bool success = true;
-
-    if (revents & POLLNVAL)
-        success = false;
-
-    else if (fd == inputFd)
-    {
-        if (revents & (POLLERR | POLLHUP))
-            success = false;
-
-        else if (revents & POLLOUT)
-            success = cgi->writeInput();
-    }
-    else if (fd == outputFd)
-    {
-        if (revents & (POLLIN | POLLHUP))
-            success = cgi->readOutput();
-
-        else if (revents & POLLERR)
-            success = false;
-    }
-    else
-    {
-        unregisterCgiFd(fd);
-        return;
-    }
-
-    if (!success)
-        cgi->fail();
-
-    if (inputFd != -1 && cgi->getInputFd() == -1)
-        unregisterCgiFd(inputFd);
-
-    if (outputFd != -1 && cgi->getOutputFd() == -1)
-        unregisterCgiFd(outputFd);
-}
-
-void Server::compactPollFds()
-{
-    size_t i = 0;
-
-    while (i < _poll_fds.size())
-    {
-        if (_poll_fds[i].fd == -1)
-            _poll_fds.erase(_poll_fds.begin() + i);
-        else
-            ++i;
-    }
-}
-
-void Server::checkCgiProcesses()
-{
-    std::map<int, Client *>::iterator it;
-
-    for (it = _clients.begin(); it != _clients.end(); ++it)
-    {
-        Client *client = it->second;
-
-        if (!client->hasCgi())
-            continue;
-
-        CgiHandler *cgi = client->getCgi();
-
-        int inputFd = cgi->getInputFd();
-        int outputFd = cgi->getOutputFd();
-
-        if (!cgi->checkProcess())
-            cgi->fail();
-
-        if (!cgi->isFinished())
-            cgi->checkTimeout();
-
-        if (inputFd != -1 && cgi->getInputFd() == -1)
-            unregisterCgiFd(inputFd);
-
-        if (outputFd != -1 && cgi->getOutputFd() == -1)
-            unregisterCgiFd(outputFd);
-
-        // Finalisation du CGI
-        if (cgi->isFinished())
-            finalizeCgi(*client);
-    }
-}
-
-void Server::detachClientCgi(Client &client)
-{
-    if (!client.hasCgi())
-        return;
-
-    CgiHandler *cgi = client.getCgi();
-
-    _orphanCgis.push_back(cgi);
-
-    client.releaseCgi();
-
-    int inputFd = cgi->getInputFd();
-    int outputFd = cgi->getOutputFd();
-
-    if (inputFd != -1)
-        unregisterCgiFd(inputFd);
-
-    if (outputFd != -1)
-        unregisterCgiFd(outputFd);
-
-    cgi->terminate();
-}
-
-void Server::checkOrphanCgis()
-{
-    size_t i = 0;
-
-    while (i < _orphanCgis.size())
-    {
-        CgiHandler *cgi = _orphanCgis[i];
-
-        if (!cgi->checkProcess())
-            cgi->fail();
-
-        if (cgi->hasExited())
-        {
-            delete cgi;
-
-            _orphanCgis.erase(
-                _orphanCgis.begin() + i);
-        }
-        else
-            ++i;
-    }
-}
-
-void Server::registerClientCgi(Client &client)
-{
-    if (!client.hasCgi())
-        return;
-
-    CgiHandler *cgi = client.getCgi();
-
-    int inputFd = cgi->getInputFd();
-    int outputFd = cgi->getOutputFd();
-
-    if (inputFd != -1)
-        registerCgiFd(inputFd, client.getFd(), POLLOUT);
-
-    if (outputFd != -1)
-        registerCgiFd(outputFd, client.getFd(), POLLIN);
-}
-
-// responsable de la finalisation du traitement CGI
-void Server::finalizeCgi(Client &client)
-{
-    CgiHandler *cgi = client.getCgi();
-
-    if (cgi == NULL || !cgi->isFinished())
-        return;
-
-    HttpResponse response;
-    HttpHandler handler(_router);
-
-    if (cgi->hasTimedOut())
-    {
-        response = handler.errorResponse(
-            client.getRoute().server, 504);
-    }
-    else if (!cgi->isSuccessful())
-    {
-        response = handler.errorResponse(
-            client.getRoute().server, 502);
-    }
-    else if (!cgi->buildResponse(response))
-    {
-        response = handler.errorResponse(
-            client.getRoute().server, 502);
-    }
-
-    response.setHeader("Connection", "close");
-
-    for (std::size_t i = 0; i < _poll_fds.size(); ++i)
-    {
-        if (_poll_fds[i].fd == client.getFd())
-        {
-            _poll_fds[i].events &= ~POLLIN;
-
-            _sender.queueResponse(
-                _poll_fds[i], client, response, true);
-
-            break;
-        }
-    }
-
-    client.clearCgi();
-    client.getParser().reset();
-    client.setRoute(Router::Result());
 }
 

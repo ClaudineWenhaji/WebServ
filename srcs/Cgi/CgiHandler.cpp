@@ -1,4 +1,7 @@
-#include "CgiHandler.hpp"
+#include "../../includes/CgiHandler.hpp"
+#include "../../includes/CgiEnvironment.hpp"
+#include "../../includes/CgiResponseParser.hpp"
+
 #include <sstream>
 #include <unistd.h>
 #include <fcntl.h>
@@ -41,75 +44,9 @@ CgiHandler::~CgiHandler()
     }
 }
 
-std::vector<std::string> CgiHandler::buildEnvironment(const HttpRequest &request, const Router::Result &route) const
+bool CgiHandler::buildResponse(HttpResponse &response) const
 {
-    std::vector<std::string> env;
-
-    std::ostringstream contentLength;
-    std::ostringstream serverPort;
-
-    contentLength << request.getBody().size();
-    serverPort << route.serverPort;
-
-    env.push_back("GATEWAY_INTERFACE=CGI/1.1");
-    env.push_back("SERVER_PROTOCOL=" + request.getVersion());
-    env.push_back("SERVER_PORT=" + serverPort.str());
-    env.push_back("REQUEST_METHOD=" + request.getMethod());
-    env.push_back("REQUEST_URI=" + request.getUri());
-    env.push_back("QUERY_STRING=" + route.queryString);
-    env.push_back("CONTENT_TYPE=" + request.getHeader("content-type"));
-    env.push_back("CONTENT_LENGTH=" + contentLength.str());
-    env.push_back("SCRIPT_FILENAME=" + route.filePath);
-    std::string scriptName = route.scriptName;
-
-    if (scriptName.empty())
-    {
-        scriptName = request.getUri().substr(0, request.getUri().find('?'));
-    }
-
-    env.push_back("SCRIPT_NAME=" + scriptName);
-    env.push_back("PATH_INFO=" + route.pathInfo);
-    env.push_back("REDIRECT_STATUS=200");
-
-    const std::map<std::string, std::string> &headers = request.getHeaders();
-
-    std::map<std::string, std::string>::const_iterator it;
-
-    for (it = headers.begin(); it != headers.end(); ++it)
-    {
-        std::string name = lower(it->first);
-
-        if (name == "content-type"
-            || name == "content-length"
-            || name == "connection"
-            || name == "transfer-encoding"
-            || name == "keep-alive"
-            || name == "upgrade"
-            || name == "trailer"
-            || name == "te"
-            || name == "proxy-connection"
-            || name == "proxy")
-        {
-            continue;
-        }
-
-        env.push_back(toCgiHeaderName(name) + "=" + it->second);
-    }
-
-    return env;
-}
-
-// On a besoin d'un char*** pour execve()
-std::vector<char *> CgiHandler::toCharArray(const std::vector<std::string> &values)
-{
-    std::vector<char *> result;
-
-    for (std::size_t i = 0; i < values.size(); ++i)
-        result.push_back(const_cast<char *>(values[i].c_str()));
-
-    result.push_back(NULL);
-
-    return result;
+    return CgiResponseParser::parse(_output, response);
 }
 
 void CgiHandler::closeFd(int &fd)
@@ -190,28 +127,12 @@ void CgiHandler::executeChild(int inputPipe[2], int outputPipe[2], const std::st
     _exit(1);
 }
 
-std::string CgiHandler::getAbsolutePath(const std::string &path)
-{
-    char cwd[PATH_MAX];
-
-    if (path.empty())
-        return "";
-
-    if (path[0] == '/')
-        return path;
-
-    if (getcwd(cwd, sizeof(cwd)) == NULL)
-        return "";
-
-    return std::string(cwd) + "/" + path;
-}
-
 bool CgiHandler::start(const HttpRequest &request, const Router::Result &route)
 {
     if (_pid != -1 || _exited || _finished)
     	return false;
 
-    std::string scriptPath = getAbsolutePath(route.filePath);
+    std::string scriptPath = CgiEnvironment::getAbsolutePath(route.filePath);
 
     bool direct = (route.cgiInterpreter == "direct");
 
@@ -220,14 +141,14 @@ bool CgiHandler::start(const HttpRequest &request, const Router::Result &route)
     if (direct)
         interpreter = scriptPath;
     else
-        interpreter = getAbsolutePath(route.cgiInterpreter);
+        interpreter = CgiEnvironment::getAbsolutePath(route.cgiInterpreter);
 
     if (scriptPath.empty() || interpreter.empty())
         return false;
 
     std::string workingDirectory = scriptPath.substr(0, scriptPath.find_last_of('/') + 1);
 
-    std::vector<std::string> env = buildEnvironment(request, route);
+    std::vector<std::string> env = CgiEnvironment::buildEnvironment(request, route, scriptPath);
 
     for (std::size_t i = 0; i < env.size(); ++i)
     {
@@ -242,8 +163,8 @@ bool CgiHandler::start(const HttpRequest &request, const Router::Result &route)
     if (!direct)
         args.push_back(scriptPath);
 
-    std::vector<char *> argv = toCharArray(args);
-    std::vector<char *> envp = toCharArray(env);
+    std::vector<char *> argv = CgiEnvironment::toCharArray(args);
+    std::vector<char *> envp = CgiEnvironment::toCharArray(env);
 
     _input = request.getBody();
     _output.clear();
@@ -307,8 +228,20 @@ bool CgiHandler::writeInput()
 
     ssize_t written = write(_inputFd, _input.c_str() + _bytesWritten, remaining);
 
-    if (written <= 0)
-        return false;
+    /*if (written <= 0)
+        return false;*/
+
+    // garder la connexion ouverte qd wrtitten < 0
+    // au lieu de tuer immediatement le CGI
+
+    if (written < 0)
+        return true;
+
+    if (written == 0)
+    {
+        closeFd(_inputFd);
+        return true;
+    }
 
     _bytesWritten += static_cast<std::size_t>(written);
 
@@ -485,204 +418,3 @@ const std::string &CgiHandler::getOutput() const
     return _output;
 }
 
-std::string CgiHandler::trim(const std::string &value)
-{
-    std::size_t start =
-        value.find_first_not_of(" \t");
-
-    if (start == std::string::npos)
-        return "";
-
-    std::size_t end = value.find_last_not_of(" \t");
-
-    return value.substr(start, end - start + 1);
-}
-
-std::string CgiHandler::lower(const std::string &value)
-{
-    std::string result = value;
-
-    for (std::size_t i = 0; i < result.size(); ++i)
-    {
-        result[i] = std::tolower(static_cast<unsigned char>(result[i]));
-    }
-
-    return result;
-}
-
-bool CgiHandler::validHeaderName(const std::string &name)
-{
-    if (name.empty())
-        return false;
-
-    for (std::size_t i = 0; i < name.size(); ++i)
-    {
-        unsigned char c = static_cast<unsigned char>(name[i]);
-
-        if (c >= 'a' && c <= 'z')
-            continue;
-
-        if (c >= 'A' && c <= 'Z')
-            continue;
-
-        if (c >= '0' && c <= '9')
-            continue;
-
-        if (std::string("!#$%&'*+-.^_`|~")
-            .find(c) != std::string::npos)
-            continue;
-
-        return false;
-    }
-
-    return true;
-}
-
-// transforme la sortie CGI en HttpResponse
-bool CgiHandler::buildResponse(HttpResponse &response) const
-{
-    std::size_t separator = _output.find("\r\n\r\n");
-    std::size_t separatorSize = 4;
-
-    std::size_t lfSeparator = _output.find("\n\n");
-
-    if (lfSeparator != std::string::npos && (separator == std::string::npos
-        || lfSeparator < separator))
-    {
-        separator = lfSeparator;
-        separatorSize = 2;
-    }
-
-    if (separator == std::string::npos)
-        return false;
-
-    std::string headers = _output.substr(0, separator);
-
-    std::string body = _output.substr(separator + separatorSize);
-
-    std::istringstream stream(headers);
-    std::string line;
-
-    int statusCode = 200;
-
-    bool hasStatus = false;
-    bool hasContentType = false;
-    bool hasLocation = false;
-
-    while (std::getline(stream, line))
-    {
-        if (!line.empty() && line[line.size() - 1] == '\r')
-            line.erase(line.size() - 1);
-
-        std::size_t colon = line.find(':');
-
-        if (colon == std::string::npos)
-            return false;
-
-        std::string name = line.substr(0, colon);
-        std::string value = trim(line.substr(colon + 1));
-
-        if (!validHeaderName(name))
-            return false;
-
-        for (std::size_t i = 0; i < value.size(); ++i)
-        {
-            unsigned char c = static_cast<unsigned char>(value[i]);
-
-            if ((c < 32 && c != '\t') || c == 127)
-                return false;
-        }
-
-        std::string key = lower(name);
-
-        if (key == "status")
-        {
-            if (hasStatus)
-                return false;
-
-            if (value.size() < 3)
-                return false;
-
-            for (std::size_t i = 0; i < 3; ++i)
-            {
-                if (value[i] < '0' || value[i] > '9')
-                    return false;
-            }
-
-            if (value.size() > 3 && value[3] != ' ')
-                return false;
-
-            statusCode = (value[0] - '0') * 100
-                       + (value[1] - '0') * 10
-                       + (value[2] - '0');
-
-            if (statusCode < 200 || statusCode > 599)
-                return false;
-
-            hasStatus = true;
-        }
-        else if (key == "content-type")
-        {
-            if (hasContentType || value.empty())
-                return false;
-
-            response.setHeader("Content-Type", value);
-            hasContentType = true;
-        }
-        else if (key == "location")
-        {
-            if (hasLocation || value.empty())
-                return false;
-
-            response.setHeader("Location", value);
-            hasLocation = true;
-        }
-        else if (key == "content-length"
-            || key == "transfer-encoding"
-            || key == "connection"
-            || key == "keep-alive"
-            || key == "upgrade"
-            || key == "trailer"
-            || key == "te"
-            || key == "proxy-connection")
-        {
-            continue;
-        }
-        else
-        {
-            response.setHeader(key, value);
-        }
-    }
-
-    if (!hasStatus && hasLocation)
-        statusCode = 302;
-
-    if (!hasContentType && !body.empty())
-        return false;
-
-    if (!hasContentType && !hasLocation && statusCode != 204 && statusCode != 304)
-        return false;
-
-    if (statusCode == 204 || statusCode == 304)
-        body.clear();
-
-    response.setStatusCode(statusCode);
-    response.setBody(body);
-
-    return true;
-}
-
-std::string CgiHandler::toCgiHeaderName(const std::string &name)
-{
-    std::string result = "HTTP_";
-
-    for (std::size_t i = 0; i < name.size(); ++i)
-    {
-        if (name[i] == '-')
-            result += '_';
-        else
-            result += static_cast<char>(std::toupper(static_cast<unsigned char>(name[i])));
-    }
-
-    return result;
-}

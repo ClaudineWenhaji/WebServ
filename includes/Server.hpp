@@ -8,6 +8,7 @@
 #include "Router.hpp"
 #include "RequestReceiver.hpp"
 #include "ResponseSender.hpp"
+#include "CgiManager.hpp"
 
 #include <poll.h>
 #include <vector>
@@ -18,6 +19,7 @@
 
 class Client;
 class CgiHandler;
+
 
 extern volatile sig_atomic_t g_running;
 
@@ -35,8 +37,11 @@ class Server
         std::map<int, int>                              _cgiFds; // AJOUT
         std::vector<CgiHandler*>                        _orphanCgis;
 
+        CgiManager                                      _cgiManager;
+
         RequestReceiver                                 _receiver;
         ResponseSender                                  _sender;
+
 
         bool    isServerSocket(int fd) const;
         void    acceptNewConnection(int server_fd);

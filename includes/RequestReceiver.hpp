@@ -1,7 +1,7 @@
 #ifndef REQUESTRECEIVER_HPP
 # define REQUESTRECEIVER_HPP
 
-#define bufferSize 4096
+#define bufferSize 1024
 
 #include <poll.h>
 #include <map>
