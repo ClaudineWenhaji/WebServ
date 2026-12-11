@@ -42,11 +42,15 @@ class Server
         RequestReceiver                                 _receiver;
         ResponseSender                                  _sender;
 
-
+        void    closeServerSockets();
         bool    isServerSocket(int fd) const;
         void    acceptNewConnection(int server_fd);
         bool    removeClient(size_t i);
         void    checkClientTimeouts(time_t now, int timeoutSec);
+
+        bool    handlePollEntry(size_t &i, std::vector<int> &pendingCgiFds);
+        bool    handleClientRead(size_t &i, int current_fd, std::vector<int> &pendingCgiFds);
+        void    performLoopMaintenance(const std::vector<int> &pendingCgiFds);
 
         //AJOUT
         bool isCgiFd(int fd) const; // déterminer si un descripteur appartient à un CGI
@@ -61,7 +65,6 @@ class Server
         void detachClientCgi(Client &client);
         void checkOrphanCgis();
         void registerClientCgi(Client &client);
-
         void finalizeCgi(Client &client); // responsable de la finalisation du traitement CGI
 
     public:

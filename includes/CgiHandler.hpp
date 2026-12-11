@@ -12,6 +12,7 @@
 
 #define CGI_TIMEOUT 5
 #define MAX_CGI_OUTPUT 10 * 1024 * 1024
+#define CGIOutputSize 8192
 
 // Exécuter le script et récupérer sa sortie
 class CgiHandler
@@ -47,7 +48,7 @@ class CgiHandler
         ~CgiHandler();
 
 		bool start(const HttpRequest &request, const Router::Result &route);
-
+		static std::string getAbsolutePath(const std::string &path);
 		bool writeInput(); // transmettre le body HTTP au CGI.
 		bool readOutput(); // récupérer le résultat produit par le CGI.
 

@@ -43,6 +43,11 @@ HttpResponse HttpHandler::handle(const HttpRequest &request, const Router::Resul
             return redirect(route);
         case Router::CGI:
             return errorResponse(route.server, 501, &route);
+            // garde-fou 501
+            // si HttpHandler::handle est appele par erreur alors que
+            // route.action == Router::CGI (exple: requete pas ete interceptee en amont vers client.startCgi(...))
+            // renvoie 501 Not Implemented plutot que de planter 
+            // ou de renvoyer une réponse vide
         case Router::ACT_ERROR: // EUH ???
         default:
             return errorResponse(route.server, route.statusCode, &route);

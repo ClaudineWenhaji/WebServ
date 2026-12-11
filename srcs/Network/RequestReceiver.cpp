@@ -94,8 +94,13 @@ void RequestReceiver::processCompleteRequest(struct pollfd &pfd, Client &client,
     std::cout << " URI:    " << YELLOW << req.getUri() << RESET << std::endl;
 
     // Traitement CGI
+    // bien verifier que l'action est CGI avant d'appeler HttpHanler::handle
+    // a travers errorResponse
     if (client.getRoute().action == Router::CGI)
     {
+        // l'execution d'un script externe (fork, execve + lecture/ecriture sur des pipes)
+        // peut prendre +sieurs tours de poll, on va traiter le CGI de facon asynchrone
+        // on ne passe pas Http::handle (qui est synchrone er renvoie HttpResponse immediatement)
         if (!client.startCgi(req))
         {
             HttpResponse res = HttpHandler(_router).errorResponse(
@@ -106,7 +111,8 @@ void RequestReceiver::processCompleteRequest(struct pollfd &pfd, Client &client,
             sender.queueResponse(pfd, client, res, true);
         }
 
-        pfd.events &= ~POLLIN;
+        pfd.events &= ~POLLIN; // pdt que le CGI tourne (ou une erreur en cours d'envoi)
+                                // on ne veut pas lire de nvlles donnees entrantes sur cette connexion client
 
         return;
     }

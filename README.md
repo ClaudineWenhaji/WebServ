@@ -61,7 +61,7 @@ Example using a default configuration:
 │   ├── Config/              # Configuration parsing and validation (ConfigParser, ServerConfig)
 │   ├── Network/             # Sockets, poll() loop, Client, RequestReceiver, ResponseSender
 │   ├── cgi/                 # CGI execution, environment setup, pipes, and output parsing (CgiHandler)
-│   ├── cookie/              # Cookie parsing, Set-Cookie generation, and session management
+│   ├── Cookie/              # Cookie parsing, Set-Cookie generation, and session management
 │   ├── http/                # HTTP parser, router, request handlers, and response builder
 │   └── main.cpp             # Entry point, signal setup, and server startup
 └── Makefile
@@ -116,6 +116,8 @@ Built as a team project, splitting work across dedicated Git branches (networkin
 - [1. RFC 9110 / RFC 9112 HTTP Semantics & HTTP/1.1](https://www.rfc-editor.org/rfc/rfc9110.html) 
 
 - [2. RFC 9110 / RFC 9112 HTTP Semantics & HTTP/1.1](https://www.rfc-editor.org/rfc/rfc9112.html)
+
+- [CGI - Common Gateway Interface: Variables d'environnment](https://fr.wikipedia.org/wiki/Variables_d%27environnement_CGI)
 
 <u>**AI**</u> has been used to:
 - Clarifying concepts

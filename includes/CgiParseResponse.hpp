@@ -1,0 +1,18 @@
+#ifndef CGIPARSERESPONSE_HPP
+# define CGIPARSERESPONSE_HPP
+
+#include <string>
+#include "HttpResponse.hpp"
+
+class CgiParseResponse
+{
+    public:
+        static bool parse(const std::string &rawOutput, HttpResponse &response);
+
+    private:
+        static std::string trim(const std::string &value);
+		static std::string lower(const std::string &value);
+        static bool validHeaderName(const std::string &name);
+};
+
+#endif

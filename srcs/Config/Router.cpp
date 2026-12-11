@@ -3,10 +3,10 @@
 /*                                                        :::      ::::::::   */
 /*   Router.cpp                                         :+:      :+:    :+:   */
 /*                                                    +:+ +:+         +:+     */
-/*   By: vnaoussi <vnaoussi@student.42.fr>          +#+  +:+       +#+        */
+/*   By: clwenhaj <clwenhaj@student.42.fr>          +#+  +:+       +#+        */
 /*                                                +#+#+#+#+#+   +#+           */
 /*   Created: 2026/11/26 02:14:21 by vnaoussi          #+#    #+#             */
-/*   Updated: 2026/11/29 00:42:31 by vnaoussi         ###   ########.fr       */
+/*   Updated: 2026/12/10 13:07:47 by clwenhaj         ###   ########.fr       */
 /*                                                                            */
 /* ************************************************************************** */
 
@@ -275,20 +275,27 @@ void    Router::_handleFile(const std::string& method, Result& result) {
 
     std::map<std::string, std::string>::const_iterator it =
         result.location->cgis.find(_extensionFile(result.filePath));
-    if (it != result.location->cgis.end()) {
+    
+    if (it != result.location->cgis.end()) 
+    {
         int permissions = R_OK;
 
         if (it->second == "direct")
             permissions = X_OK;
 
-        if (access(result.filePath.c_str(), permissions) != 0) {
+        if (access(result.filePath.c_str(), permissions) != 0) 
+        {
             result.statusCode = 403;
             result.action = ACT_ERROR;
-        } else if (it->second != "direct"
-                && access(it->second.c_str(), X_OK) != 0) {
+        } 
+        else if (it->second != "direct"
+                && access(it->second.c_str(), X_OK) != 0) 
+        {
             result.statusCode = 500;
             result.action = ACT_ERROR;
-        } else {
+        } 
+        else 
+        {
             result.statusCode = 200;
             result.action = CGI;
             result.cgiInterpreter = it->second;
@@ -358,14 +365,18 @@ bool Router::_resolveCgiPath(
 void    Router::_selectAction(std::string const& method,
         std::string const& cleanPath,
         Result& result) const {
+    
     struct  stat buf;
     bool    exists = stat(result.filePath.c_str(), &buf) == 0;
+    
     bool isCgiScript = exists && S_ISREG(buf.st_mode)
         && result.location->cgis.find(_extensionFile(result.filePath))
         != result.location->cgis.end();
+        
     LocationConfig::Method eMethod = LocationConfig::convertStrToMethod(method);
 
-    if (eMethod == LocationConfig::POST && !result.location->uploadDir.empty()) {
+    if (eMethod == LocationConfig::POST && !result.location->uploadDir.empty()) 
+    {
         if (!isCgiScript) {
             if (stat(result.location->uploadDir.c_str(), &buf) != 0
                     || !S_ISDIR(buf.st_mode)
@@ -383,6 +394,7 @@ void    Router::_selectAction(std::string const& method,
                 && S_ISDIR(buf.st_mode))
             && result.location->cgis.find(_extensionFile(result.filePath))
             == result.location->cgis.end()) {
+        
         result.statusCode = 403;
         result.action = ACT_ERROR;
         return ;

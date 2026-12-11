@@ -9,7 +9,6 @@
 class CgiEnvironment 
 {
     public:
-        static std::string getAbsolutePath(const std::string &path);
         static std::vector<std::string> buildEnvironment(
                                                         const HttpRequest &request, 
                                                         const Router::Result &route, 

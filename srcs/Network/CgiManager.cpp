@@ -2,6 +2,8 @@
 #include "../../includes/ResponseSender.hpp"
 #include <cstddef>
 
+// Fait le lien entre la boucle poll du Server 
+// et les instances CgiHandler d'un client
 CgiManager::CgiManager(std::vector<pollfd> &poll_fds,
                        std::map<int, Client*> &clients,
                        const Router &router,
@@ -18,7 +20,7 @@ CgiManager::~CgiManager()
     cleanupAll();
 }
 
-// déterminer si un descripteur appartient à un CGI
+// Determiner si un descripteur appartient à un CGI
 bool CgiManager::isCgiFd(int fd) const
 {
     return _cgiFds.find(fd) != _cgiFds.end();
@@ -55,6 +57,28 @@ void CgiManager::unregisterCgiFd(int fd)
     }
 }
 
+void CgiManager::registerClientCgi(Client &client)
+{
+    if (!client.hasCgi())
+        return;
+
+    CgiHandler *cgi = client.getCgi();
+    if (cgi == NULL)
+        return ;
+
+    int inputFd = cgi->getInputFd();
+    int outputFd = cgi->getOutputFd();
+
+    // Enregistrer le inputFd (ecriture vers le CGI -> POLLOUT)
+    if (inputFd != -1)
+        registerCgiFd(inputFd, client.getFd(), POLLOUT);
+
+    // Enregistrer le output (lecture depuis le CGI -> POLLIN)
+    if (outputFd != -1)
+        registerCgiFd(outputFd, client.getFd(), POLLIN);
+}
+
+
 Client *CgiManager::getCgiClient(int fd) const
 {
     std::map<int, int>::const_iterator cgiIt = _cgiFds.find(fd);
@@ -70,26 +94,6 @@ Client *CgiManager::getCgiClient(int fd) const
 
     return clientIt->second;
 }
-
-void CgiManager::registerClientCgi(Client &client)
-{
-    if (!client.hasCgi())
-        return;
-
-    CgiHandler *cgi = client.getCgi();
-    if (cgi == NULL)
-        return ;
-
-    int inputFd = cgi->getInputFd();
-    int outputFd = cgi->getOutputFd();
-
-    if (inputFd != -1)
-        registerCgiFd(inputFd, client.getFd(), POLLOUT);
-
-    if (outputFd != -1)
-        registerCgiFd(outputFd, client.getFd(), POLLIN);
-}
-
 
 //Traiter les évènements CGI
 void CgiManager::handleCgiEvent(int fd, short revents)
@@ -117,6 +121,7 @@ void CgiManager::handleCgiEvent(int fd, short revents)
         if (revents & (POLLERR | POLLHUP))
             success = false;
 
+        // Ecrire les donnees d'entree (POST / stdin)
         else if (revents & POLLOUT)
             success = cgi->writeInput();
     }
@@ -180,6 +185,10 @@ void CgiManager::checkCgiProcesses()
     }
 }
 
+// Si un client se deconnecte ou expire avant la fin du CGI
+// detachClientCgi detache CgiHandler du client
+// appelle cgi->terminate() et le place dans _orphanCgis 
+// pour le récolter dans checkOrphanCgis() 
 void CgiManager::detachClientCgi(Client &client)
 {
     if (!client.hasCgi())
@@ -229,7 +238,18 @@ void CgiManager::checkOrphanCgis()
     }
 }
 
+void CgiManager::cleanupAll()
+{
+    for (std::size_t i = 0; i < _orphanCgis.size(); ++i)
+        delete _orphanCgis[i];
+
+    _orphanCgis.clear();
+    _cgiFds.clear();
+}
+
+
 // responsable de la finalisation du traitement CGI
+// convertit le resultat du CGI en HttpResponse
 void CgiManager::finalizeCgi(Client &client)
 {
     CgiHandler *cgi = client.getCgi();
@@ -262,7 +282,7 @@ void CgiManager::finalizeCgi(Client &client)
     {
         if (_pollFds[i].fd == client.getFd())
         {
-            _pollFds[i].events &= ~POLLIN;
+            _pollFds[i].events &= ~POLLIN; // desactive POLLIN
 
             _sender.queueResponse(
                 _pollFds[i], client, response, true);
@@ -270,20 +290,9 @@ void CgiManager::finalizeCgi(Client &client)
             break;
         }
     }
-
+    // reinitialise l'etat CGI/parser/route du client
     client.clearCgi();
     client.getParser().reset();
     client.setRoute(Router::Result());
 }
-
-void CgiManager::cleanupAll()
-{
-    for (std::size_t i = 0; i < _orphanCgis.size(); ++i)
-        delete _orphanCgis[i];
-
-    _orphanCgis.clear();
-    _cgiFds.clear();
-}
-
-
 
